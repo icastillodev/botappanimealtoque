@@ -220,6 +220,10 @@ class SemanalVersusCog(commands.Cog, name="SemanalVersus"):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.db = VersusDB()
+        # El versus automático queda apagado salvo que se habilite expresamente.
+        self.auto_publish = os.getenv("VERSUS_WEEKLY_ENABLED", "").strip().lower() in (
+            "1", "true", "yes", "on"
+        )
         self.channel_id = (
             int(os.getenv("VERSUS_WEEKLY_CHANNEL_ID", "0") or 0)
             or int(os.getenv("VOTACION_CHANNEL_ID", "0") or 0)
@@ -246,7 +250,7 @@ class SemanalVersusCog(commands.Cog, name="SemanalVersus"):
     async def _sync_open_poll_after_restart(self, week_key: str, poll: dict) -> None:
         """
         Tras apagar/prender el bot: vuelve a registrar la vista persistente.
-        Si el mensaje de Discord ya no existe, republica la misma pareja en el canal configurado.
+        Si el mensaje ya no existe, solo lo republica si el versus automático está habilitado.
         """
         if not self.channel_id:
             return
@@ -281,6 +285,8 @@ class SemanalVersusCog(commands.Cog, name="SemanalVersus"):
 
         if msg_ok:
             self._register_view_safe(_make_view(week_key, a, b))
+            return
+        if not self.auto_publish:
             return
 
         c0, c1 = self._count_sides(week_key)
@@ -366,6 +372,9 @@ class SemanalVersusCog(commands.Cog, name="SemanalVersus"):
                 await msg.edit(embed=embed)
             except Exception:
                 pass
+        if not self.auto_publish:
+            return
+
         linea_canal = (
             f"🏁 **VERSUS semanal** `{week_key}` — cierre domingo **21:00** ({os.getenv('VERSUS_TIMEZONE', 'Europe/Madrid')}).\n"
             f"{resumen}\n"
@@ -387,7 +396,7 @@ class SemanalVersusCog(commands.Cog, name="SemanalVersus"):
                 self.log.debug("No se pudo anunciar el versus en #general", exc_info=True)
 
     async def _ensure_current_poll(self) -> None:
-        if not self.channel_id:
+        if not self.auto_publish or not self.channel_id:
             return
         tz = _tz()
         now = datetime.now(tz)
