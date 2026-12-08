@@ -24,6 +24,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from .oracle_history import NO_PINGS, OracleHistory, explicit_ping, question_or_request
+
 import aiohttp
 
 log = logging.getLogger(__name__)
@@ -1293,11 +1295,21 @@ _ORACLE_THREAD_EXPIRED = [
 ]
 
 _ORACLE_QUIP_NOT_ORACLE = [
-    "Ese mensaje mío **no** era el 🔮 del oráculo: acá no hay segunda lectura, solo ruido de fondo 😌",
-    "La bola de cristal **no firma** ese mensaje… si querés charla con el oráculo, respondé al embed **Consulta al oráculo** o usá `?pregunta`.",
-    "Jaja no—ahí estaba en **modo decoración**. El hilo serio es solo bajo el embed del oráculo o con `?pregunta`.",
-    "Mi yo del pasado en ese mensaje no traía traje de oráculo; probá otra vez citando el **último** 🔮 o con `?pregunta`.",
+    "Jaja no, ahí no estaba en modo oráculo — era puro decorado del bot 😌",
+    "Ese mensaje mío era más meme que profecía. Si querés bola de cristal de verdad, taggeame con la pregunta.",
+    "Te respondí al bot y el bot se sintió famoso un segundo. No era consulta mística, era ruido de fondo.",
+    "Plot twist: no soy el oráculo en ese mensaje. Soy el bot haciendo cosas de bot.",
+    "Ahí estaba en piloto automático, no en trance místico. Para preguntas serias, otra vuelta.",
+    "Respondiste a un mensaje mío random como si fuera Nostradamus. Spoiler: no lo era.",
+    "Ese reply fue al bot en modo NPC, no al 🔮. Igual te banco la energía.",
+    "Mi yo del pasado en ese mensaje no tenía capa de hechicero. Solo vibes.",
+    "Te clavo una respuesta corta porque me citaste, pero no confundas con el oráculo oficial.",
+    "El bot en ese mensaje: 🗿. El oráculo: otro canal. Vos: crack igual.",
 ]
+
+_ORACLE_SERIOUS_QUESTION_FOOTER = (
+    "\n\n_Si querés hacer una **pregunta en serio**, taggeame (@bot) y preguntá._"
+)
 
 
 def _parse_consulta_embed_description(desc: str) -> Optional[Tuple[str, str, _OracleResponseKind]]:
@@ -1471,6 +1483,8 @@ class OraculoCog(commands.Cog, name="Oraculo"):
         # Seguimiento: (guild_id, channel_id, user_id) → última consulta respondible
         self._oracle_pending: Dict[Tuple[int, int, int], OraclePending] = {}
         self._followup_times: dict[int, Deque[float]] = defaultdict(deque)
+        self._history = OracleHistory(bot)
+        self._next_casual_quip = 0.0
 
     def _oracle_cooldown_retry_after(self, user_id: int) -> float:
         """Si está en cooldown, devuelve segundos restantes; si no, 0."""
@@ -1660,34 +1674,35 @@ class OraculoCog(commands.Cog, name="Oraculo"):
 
     async def _quip_for_reply_to_non_oracle_bot_message(self, *, replied: discord.Message, user_msg: discord.Message) -> str:
         """
-        Mensaje corto para cuando responden a algo del bot que NO es oráculo.
-        Usa IA si está disponible; si falla, fallback a quips fijos.
+        Mensaje corto y gracioso cuando responden a algo del bot que NO es oráculo.
         """
-        # Si no hay IA o está apagada la opción, fallback.
+        footer = _ORACLE_SERIOUS_QUESTION_FOOTER
         if not _oracle_use_llm() or not self._quip_llm_enabled():
-            return random.choice(_ORACLE_QUIP_NOT_ORACLE)
+            base = random.choice(_ORACLE_QUIP_NOT_ORACLE)
+            return (base + footer)[:1900]
+
         user_line = (user_msg.content or "").strip()
         ref_desc = self._describe_message_for_quip(replied)
         who = user_msg.author.display_name if isinstance(user_msg.author, discord.Member) else str(user_msg.author)
         prompt = (
             "Modo joda suave (sin insultos fuertes, sin doxx, sin hate). "
-            "Respondé en 1 sola frase corta en español rioplatense. "
-            "Hacé un comentario gracioso sobre que el usuario le respondió al bot en un mensaje que no era del oráculo, "
-            "y meté una referencia al contenido citado.\n\n"
+            "Respondé en 1 sola frase corta en español rioplatense, graciosa y absurda. "
+            "El usuario le respondió a un mensaje del bot que NO era una consulta al oráculo. "
+            "NO le digas que use ?pregunta ni que vaya al oráculo en la frase principal.\n\n"
             f"Usuario: {who}\n"
             f"El usuario respondió: {user_line[:240] if user_line else '(sin texto)'}\n\n"
             f"Mensaje del bot citado:\n{ref_desc}\n\n"
-            "Tu respuesta (1 frase):"
+            "Tu respuesta (1 frase graciosa):"
         )
         try:
             out = await oracle_local_reply(prompt, style="open")
             out_s = " ".join((out or "").split()).strip()
             if out_s:
-                # límite extra (no queremos párrafos)
-                return out_s[: self._quip_llm_max_chars()].rstrip()
+                max_c = self._quip_llm_max_chars()
+                return (out_s[:max_c].rstrip() + footer)[:1900]
         except Exception:
             log.debug("quip llm: falló; fallback", exc_info=True)
-        return random.choice(_ORACLE_QUIP_NOT_ORACLE)
+        return (random.choice(_ORACLE_QUIP_NOT_ORACLE) + footer)[:1900]
 
     @staticmethod
     def _pending_key(message: discord.Message) -> Tuple[int, int, int]:
@@ -2053,7 +2068,7 @@ class OraculoCog(commands.Cog, name="Oraculo"):
                     embed, body, response_kind = await _build()
             else:
                 embed, body, response_kind = await _build()
-            sent = await channel.send(embed=embed, reference=reference, mention_author=False)
+            sent = await channel.send(embed=embed, reference=reference, mention_author=False, allowed_mentions=NO_PINGS)
             self._record_oracle_use(author.id)
             log.info(
                 "Oráculo: consulta publicada guild=%s channel=%s user=%s kind=%s",
@@ -2201,7 +2216,7 @@ class OraculoCog(commands.Cog, name="Oraculo"):
                 description=desc,
                 color=discord.Color.dark_magenta(),
             )
-            sent = await channel.send(embed=emb, reference=reference, mention_author=False)
+            sent = await channel.send(embed=emb, reference=reference, mention_author=False, allowed_mentions=NO_PINGS)
         except discord.Forbidden as e:
             log.warning(
                 "Oráculo followup: Forbidden guild=%s channel=%s author=%s err=%s",
@@ -2507,273 +2522,58 @@ class OraculoCog(commands.Cog, name="Oraculo"):
         except (discord.NotFound, discord.HTTPException):
             return None
 
-    async def _maybe_handle_oracle_thread_reply(self, message: discord.Message) -> bool:
-        """
-        True si el mensaje era reply al bot y ya lo tratamos (hilo del oráculo, tiempo vencido, o chiste corto).
-        """
+    async def _maybe_handle_oracle_thread_reply(self, message: discord.Message, *, explicit: bool) -> bool:
         me = self.bot.user
-        if not me:
+        if not me or not message.reference or message.reference.channel_id != message.channel.id:
             return False
         ref_msg = await self._fetch_reference_message(message)
         if not ref_msg or ref_msg.author.id != me.id:
             return False
 
+        user_text = self._strip_mentions_for_question(message.content).strip()
         key = self._pending_key(message)
         pending = self._oracle_pending.get(key)
-        user_text = self._strip_mentions_for_question(message.content).strip()
+        active = pending is not None and ref_msg.id == pending.bot_message_id
         oracle_embed = self._message_is_oracle_consulta(ref_msg)
+        is_question = question_or_request(user_text) or _is_simple_arithmetic_question(user_text)
 
         try:
-            # A) Reply al mensaje activo del hilo
-            if pending and ref_msg.id == pending.bot_message_id:
+            if not is_question or not (oracle_embed or active):
+                if not explicit and not oracle_embed and user_text and len(user_text) <= 100:
+                    # Opcional: texto fijo, sin IA ni pings, con un límite global para no spamear.
+                    if os.getenv("ORACLE_CASUAL_REPLY", "quiet").lower() == "quip" and time.monotonic() >= self._next_casual_quip:
+                        self._next_casual_quip = time.monotonic() + 60
+                        await message.reply(random.choice(_ORACLE_QUIP_NOT_ORACLE), mention_author=False, allowed_mentions=NO_PINGS)
+                return not explicit
+
+            if active:
                 if time.monotonic() > pending.deadline_monotonic:
                     self._oracle_pending.pop(key, None)
-                    await message.reply(random.choice(_ORACLE_THREAD_EXPIRED), mention_author=False)
-                    return True
-                if len(user_text) < 1:
-                    await message.reply(
-                        "Escribí algo en el mensaje para seguir el hilo (aunque sea un “¿y si…?”).",
-                        mention_author=False,
-                    )
-                    return True
-                fu = self._followup_cooldown_retry_after(message.author.id)
-                if fu > 0:
-                    await message.reply(
-                        f"Despacito el hilo del oráculo: esperá **{fu:.1f}s**.",
-                        mention_author=False,
-                        delete_after=8,
-                    )
-                    return True
-                self._followup_mark(message.author.id)
-                nombre = (
-                    message.author.display_name
-                    if isinstance(message.author, discord.Member)
-                    else str(message.author)
-                )
-                await self._send_oracle_followup(
-                    message.channel,
-                    author=message.author,
-                    nombre_visible=nombre,
-                    user_line=user_text,
-                    pending=pending,
-                    reference=message,
-                    pending_key=key,
-                )
-                return True
+                    return not explicit
+            else:
+                # Un embed antiguo solo reabre el contexto si pertenece a quien preguntó.
+                desc = ref_msg.embeds[0].description or ""
+                belongs = re.match(rf"^<@!?{message.author.id}>\s+\*\*", desc)
+                age = (message.created_at - ref_msg.created_at).total_seconds()
+                parsed = _oracle_context_from_reply_message(ref_msg) if belongs and 0 <= age <= self._conversation_ttl_seconds() else None
+                if not parsed:
+                    return not explicit
+                original, last_answer, kind = parsed
+                pending = OraclePending(bot_message_id=ref_msg.id, original_question=original[:900],
+                                        last_answer=last_answer[:900], response_kind=kind,
+                                        deadline_monotonic=time.monotonic() + self._conversation_ttl_seconds())
+                self._oracle_pending[key] = pending
 
-            # B) Reply a un embed del oráculo que ya no es el activo:
-            # permitimos continuar ESE embed (sin pisar el hilo activo del usuario).
-            if oracle_embed and pending and ref_msg.id != pending.bot_message_id:
-                if len(user_text) < 1:
-                    await message.reply(
-                        "Escribí algo para seguir la charla (aunque sea corto).",
-                        mention_author=False,
-                    )
-                    return True
-                fu = self._followup_cooldown_retry_after(message.author.id)
-                if fu > 0:
-                    await message.reply(
-                        f"Despacito el hilo del oráculo: esperá **{fu:.1f}s**.",
-                        mention_author=False,
-                        delete_after=8,
-                    )
-                    return True
-                self._followup_mark(message.author.id)
-                if not self.db:
-                    await message.reply("Economía no disponible.", mention_author=False)
-                    return True
-                nombre = (
-                    message.author.display_name
-                    if isinstance(message.author, discord.Member)
-                    else str(message.author)
-                )
-                parsed = _oracle_context_from_reply_message(ref_msg)
-                if parsed:
-                    orig_q, last_a, rk_guess = parsed
-                    synthetic = OraclePending(
-                        bot_message_id=ref_msg.id,
-                        original_question=orig_q[:900],
-                        last_answer=last_a[:900],
-                        response_kind=rk_guess,
-                        deadline_monotonic=time.monotonic(),
-                    )
-                    await self._send_oracle_followup(
-                        message.channel,
-                        author=message.author,
-                        nombre_visible=nombre,
-                        user_line=user_text,
-                        pending=synthetic,
-                        reference=message,
-                        pending_key=key,
-                        persist_pending=False,
-                    )
-                else:
-                    # Si no se pudo parsear el embed, contestamos como fallback.
-                    llm = await oracle_local_reply(user_text, style="open") if _oracle_use_llm() else None
-                    if llm:
-                        esc = discord.utils.escape_markdown(user_text)[:500]
-                        esc_r = discord.utils.escape_markdown(llm)
-                        d_fb = (
-                            f"{message.author.mention} **({nombre})** sigue el hilo:\n"
-                            f"> {esc}\n\n**Oráculo:** {esc_r}"
-                        )[:4096]
-                        emb_fb = discord.Embed(
-                            title="🔮 Oráculo · seguimiento",
-                            description=d_fb,
-                            color=discord.Color.dark_magenta(),
-                        )
-                        await message.reply(embed=emb_fb, mention_author=False)
-                    else:
-                        kind, ans, _ = await _roll_oracle_for_question_async(user_text)
-                        d_fb2 = (
-                            f"{message.author.mention} **({nombre})** sigue el hilo:\n"
-                            f"> {discord.utils.escape_markdown(user_text)[:500]}\n\n"
-                            f"**Oráculo:** {ans}"
-                        )[:4096]
-                        emb_fb2 = discord.Embed(
-                            title="🔮 Oráculo · seguimiento",
-                            description=d_fb2,
-                            color=discord.Color.dark_magenta(),
-                        )
-                        await message.reply(embed=emb_fb2, mention_author=False)
+            if self._followup_cooldown_retry_after(message.author.id) > 0:
                 return True
-
-            # C) Embed del oráculo pero sin estado en memoria: igual contestamos leyendo el embed (sin guardar hilo).
-            if oracle_embed and not pending:
-                if len(user_text) < 1:
-                    await message.reply(
-                        "Escribí algo para seguir la charla (aunque sea corto).",
-                        mention_author=False,
-                    )
-                    return True
-                fu = self._followup_cooldown_retry_after(message.author.id)
-                if fu > 0:
-                    await message.reply(
-                        f"Despacito el hilo del oráculo: esperá **{fu:.1f}s**.",
-                        mention_author=False,
-                        delete_after=8,
-                    )
-                    return True
-                self._followup_mark(message.author.id)
-                if not self.db:
-                    await message.reply("Economía no disponible.", mention_author=False)
-                    return True
-                nombre = (
-                    message.author.display_name
-                    if isinstance(message.author, discord.Member)
-                    else str(message.author)
-                )
-                parsed = _oracle_context_from_reply_message(ref_msg)
-                if parsed:
-                    orig_q, last_a, rk_guess = parsed
-                    synthetic = OraclePending(
-                        bot_message_id=ref_msg.id,
-                        original_question=orig_q[:900],
-                        last_answer=last_a[:900],
-                        response_kind=rk_guess,
-                        deadline_monotonic=time.monotonic(),
-                    )
-                    await self._send_oracle_followup(
-                        message.channel,
-                        author=message.author,
-                        nombre_visible=nombre,
-                        user_line=user_text,
-                        pending=synthetic,
-                        reference=message,
-                        pending_key=key,
-                        persist_pending=False,
-                    )
-                else:
-                    llm = await oracle_local_reply(user_text, style="open") if _oracle_use_llm() else None
-                    if llm:
-                        esc = discord.utils.escape_markdown(user_text)[:500]
-                        esc_r = discord.utils.escape_markdown(llm)
-                        d_fb = (
-                            f"{message.author.mention} **({nombre})** sigue el hilo:\n"
-                            f"> {esc}\n\n**Oráculo:** {esc_r}"
-                        )[:4096]
-                        emb_fb = discord.Embed(
-                            title="🔮 Oráculo · seguimiento",
-                            description=d_fb,
-                            color=discord.Color.dark_magenta(),
-                        )
-                        await message.reply(embed=emb_fb, mention_author=False)
-                    else:
-                        kind, ans, _ = await _roll_oracle_for_question_async(user_text)
-                        body_fb = ans
-                        d_fb2 = (
-                            f"{message.author.mention} **({nombre})** sigue el hilo:\n"
-                            f"> {discord.utils.escape_markdown(user_text)[:500]}\n\n"
-                            f"**Oráculo:** {body_fb}"
-                        )[:4096]
-                        emb_fb2 = discord.Embed(
-                            title="🔮 Oráculo · seguimiento",
-                            description=d_fb2,
-                            color=discord.Color.dark_magenta(),
-                        )
-                        await message.reply(embed=emb_fb2, mention_author=False)
-                return True
-
-            # D) Reply a otro mensaje mío: si mandaron una pregunta de verdad, la procesamos
-            if _looks_like_new_oracle_question(user_text):
-                if not self.db:
-                    await message.reply("Economía no disponible.", mention_author=False)
-                    return True
-                wait = self._oracle_cooldown_retry_after(message.author.id)
-                if wait > 0:
-                    await message.reply(
-                        f"Esperá **{wait:.1f}s** entre consultas al oráculo.",
-                        mention_author=False,
-                        delete_after=8,
-                    )
-                    return True
-                nombre = (
-                    message.author.display_name
-                    if isinstance(message.author, discord.Member)
-                    else str(message.author)
-                )
-                sent = await self._send_oracle_embed(
-                    message.channel,
-                    author=message.author,
-                    nombre_visible=nombre,
-                    pregunta=user_text,
-                    reference=message,
-                )
-                if sent:
-                    self._oracle_mark_use(message.author.id)
-                return True
-
-            # “Joda” cuando responden a algo mío que no era del oráculo: usar IA si está activa.
-            q = await self._quip_for_reply_to_non_oracle_bot_message(replied=ref_msg, user_msg=message)
-            await message.reply(q, mention_author=False)
-            return True
-        except discord.HTTPException as e:
-            log.warning("Oráculo hilo/reply: Discord HTTP (%s): %s", type(e).__name__, e)
-            try:
-                await message.reply(
-                    "No pude enviar la respuesta del oráculo (Discord rechazó el envío). Probá de nuevo en unos segundos.",
-                    mention_author=False,
-                    delete_after=14,
-                )
-            except discord.HTTPException:
-                pass
-            return True
-        except Exception as e:
-            log.exception(
-                "Oráculo hilo/reply: error interno guild=%s channel=%s author=%s",
-                message.guild.id if message.guild else None,
-                message.channel.id,
-                message.author.id,
+            self._followup_mark(message.author.id)
+            await self._send_oracle_followup(
+                message.channel, author=message.author, nombre_visible=message.author.display_name,
+                user_line=user_text, pending=pending, reference=message, pending_key=key,
             )
-            try:
-                await message.reply(
-                    _oracle_user_visible_internal_error(e),
-                    mention_author=False,
-                    delete_after=35,
-                )
-            except discord.HTTPException:
-                pass
-            return True
+        except discord.HTTPException as exc:
+            log.info("Oráculo hilo: no se pudo contestar (%s)", exc.status)
+        return True
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
@@ -2783,15 +2583,18 @@ class OraculoCog(commands.Cog, name="Oraculo"):
         if not me:
             return
 
-        if message.reference:
-            if await self._maybe_handle_oracle_thread_reply(message):
-                return
-
-        if not _message_pings_bot(message, me):
-            return
-        # Evitar doble respuesta si usaron comando con prefijo (el propio handler ya contestó / falló).
         raw = (message.content or "").lstrip()
-        if raw.startswith("?"):
+        if raw.startswith("?") or message.webhook_id:
+            return
+        explicit = explicit_ping(raw, me.id)
+        is_reply = message.type == discord.MessageType.reply and message.reference is not None
+        if not (explicit or is_reply):
+            return
+        if await self._history.handle(message, explicit=explicit):
+            return
+        if is_reply and await self._maybe_handle_oracle_thread_reply(message, explicit=explicit):
+            return
+        if not explicit:
             return
 
         pregunta = self._strip_mentions_for_question(message.content)

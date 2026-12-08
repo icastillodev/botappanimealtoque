@@ -10,7 +10,10 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import aiohttp
-from duckduckgo_search import DDGS
+try:
+    from duckduckgo_search import DDGS
+except ImportError:
+    DDGS = None  # El respaldo web es opcional y no debe apagar Ollama local.
 
 log = logging.getLogger(__name__)
 
@@ -364,6 +367,8 @@ def _duckduckgo_text_sync(query: str, *, max_results: int) -> list[dict[str, str
     if not q or len(q) < 3:
         return []
     out: list[dict[str, str]] = []
+    if DDGS is None:
+        return []
     with DDGS() as ddgs:
         for r in ddgs.text(q, max_results=max_results, region="es-es", safesearch="moderate"):
             if not isinstance(r, dict):

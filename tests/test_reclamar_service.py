@@ -78,6 +78,7 @@ class TestReclaimRewards(unittest.TestCase):
         db.wishlist_total_filled.return_value = 33
         db.anime_top_count_filled.side_effect = lambda _uid, n: n
         db.hated_total_filled.return_value = 10
+        db.claim_reward.return_value = True
         task_config = {
             "rewards": {
                 "inicial_comunidad": 300,

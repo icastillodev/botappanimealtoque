@@ -87,6 +87,7 @@ INITIAL_EXTENSIONS = [
     "cogs.channel_enforcer",
     "cogs.semanal_versus",
     "cogs.ahorcado_daily_webhook",
+    "cogs.centro_toque",
 ]
 
 class MiBot(commands.Bot):
@@ -252,6 +253,7 @@ class MiBot(commands.Bot):
             if not name:
                 return False
             public = {
+                "inicio",
                 "aat-anime-top-ver",
                 "aat-anime-top-set",
                 "aat-anime-top-quitar",

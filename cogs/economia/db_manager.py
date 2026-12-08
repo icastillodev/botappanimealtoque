@@ -5,10 +5,15 @@ import time
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .toque_labels import fmt_toque_sentence
 
 DB_FILE = Path(__file__).parent / "economia.db"
+try:
+    _MISSION_TZ = ZoneInfo("America/Montevideo")
+except ZoneInfoNotFoundError:
+    _MISSION_TZ = datetime.timezone(datetime.timedelta(hours=-3), "America/Montevideo")
 
 # --- RENOMBRADA CLASE ---
 class EconomiaDBManagerV2:
@@ -159,6 +164,7 @@ class EconomiaDBManagerV2:
                     ("mg_roll_casual", "ALTER TABLE tareas_semanales ADD COLUMN mg_roll_casual INTEGER DEFAULT 0"),
                     ("mg_duelo", "ALTER TABLE tareas_semanales ADD COLUMN mg_duelo INTEGER DEFAULT 0"),
                     ("mg_voto_dom", "ALTER TABLE tareas_semanales ADD COLUMN mg_voto_dom INTEGER DEFAULT 0"),
+            ("mg_ahorcado", "ALTER TABLE tareas_semanales ADD COLUMN mg_ahorcado INTEGER DEFAULT 0"),
                     ("mg_rps", "ALTER TABLE tareas_semanales ADD COLUMN mg_rps INTEGER DEFAULT 0"),
                     ("completado_minijuegos", "ALTER TABLE tareas_semanales ADD COLUMN completado_minijuegos INTEGER DEFAULT 0"),
                 ]:
@@ -579,7 +585,7 @@ class EconomiaDBManagerV2:
             return False
 
     def get_current_date_keys(self) -> (str, str):
-        now = datetime.datetime.now()
+        now = datetime.datetime.now(_MISSION_TZ)
         fecha = now.strftime("%Y-%m-%d")
         semana = now.strftime("%Y-%U")
         return fecha, semana

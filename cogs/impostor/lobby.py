@@ -1027,7 +1027,7 @@ class ImpostorLobbyCog(commands.Cog, name="ImpostorLobby"):
         return True, f"✅ Lobby **{nombre}** creado: {channel.mention}"
 
     async def service_join_lobby(
-        self, guild: discord.Guild, member: discord.Member, nombre: str
+        self, guild: discord.Guild, member: discord.Member, nombre: str, *, channel_id: Optional[int] = None
     ) -> tuple[bool, str]:
         if core.get_lobby_by_user(member.id):
             return False, "❌ Ya estás en un lobby. Usá `/leave` o `?salir`."
@@ -1035,7 +1035,9 @@ class ImpostorLobbyCog(commands.Cog, name="ImpostorLobby"):
         target_lobby: Optional[GameState] = None
         lobby_name_lower = nombre.lower()
         for lobby in core.get_all_lobbies():
-            if lobby.lobby_name.lower() == lobby_name_lower:
+            if lobby.guild_id == guild.id and (
+                lobby.channel_id == channel_id if channel_id is not None else lobby.lobby_name.lower() == lobby_name_lower
+            ):
                 target_lobby = lobby
                 break
 

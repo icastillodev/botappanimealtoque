@@ -260,90 +260,17 @@ class CartasCog(commands.Cog, name="Economia Cartas"):
     )
     async def usar_carta(self, interaction: discord.Interaction, carta_id: str, usuario_objetivo: Optional[discord.Member] = None, mensaje_objetivo_id: Optional[str] = None):
         await interaction.response.defer(ephemeral=True)
-        user_id = interaction.user.id
-
-        if not carta_id.isdigit():
-            await interaction.followup.send("ID de carta inválido. Debes usar el autocompletado.", ephemeral=True)
-            return
-
-        uso_reciente = self.economia_db.get_card_usage_history(user_id, minutes=10)
-        if len(uso_reciente) >= 5:
-            await interaction.followup.send("¡Has usado demasiadas cartas! Límite: 5 cartas cada 10 minutos.", ephemeral=True)
-            return
-            
-        carta_inv = self.economia_db.get_card_from_inventory(user_id, int(carta_id))
-        if not carta_inv:
-            await interaction.followup.send("No tienes esa carta o no tienes copias.", ephemeral=True)
-            return
-            
-        self.economia_db.use_card_from_inventory(user_id, int(carta_id))
-        self.economia_db.log_card_usage(user_id)
-
-        carta = self.card_db.get_carta_stock_by_id(int(carta_id))
-
-        titulo_accion = "¡Carta Activada!"
-        desc_accion = f"¡{interaction.user.mention} ha activado la carta **{carta['nombre']}**!"
-        
-        if usuario_objetivo:
-            titulo_accion = "¡Ataque de Carta!"
-            desc_accion = f"¡{interaction.user.mention} usó **{carta['nombre']}** contra {usuario_objetivo.mention}!"
-
-        embed = discord.Embed(
-            title=titulo_accion,
-            description=desc_accion,
-            color=discord.Color.red()
+        hub = self.bot.get_cog("CentroToque")
+        if not hub or not carta_id.isascii() or not carta_id.isdecimal() or len(carta_id)>18:
+            return await interaction.followup.send("Elegí una carta en **/inicio → Mis cartas**.", ephemeral=True)
+        mid = mensaje_objetivo_id or ""
+        reference = int(mid) if mid.isascii() and mid.isdecimal() and len(mid)<=19 and int(mid)>0 else None
+        _, result = await hub.play_card(
+            interaction.id, interaction.guild, interaction.user, int(carta_id), usuario_objetivo,
+            message_id=reference if interaction.channel_id == hub.game_channel else None,
         )
-        if carta['url_imagen']:
-            embed.set_image(url=carta['url_imagen'])
-            
-        embed.add_field(name="Efecto", value=f"`{carta['efecto']}`\n*{carta['descripcion']}*", inline=False)
-        embed.set_footer(text=f"A {interaction.user.display_name} le quedan {carta_inv['cantidad']-1} copias.")
-        
-        reply_to_message = None
-        if mensaje_objetivo_id:
-            try:
-                reply_to_message = await interaction.channel.fetch_message(int(mensaje_objetivo_id))
-            except (discord.NotFound, discord.Forbidden, ValueError): pass
-        
-        if reply_to_message:
-            await reply_to_message.reply(embed=embed)
-        else:
-            await interaction.channel.send(embed=embed)
-            
-        await interaction.followup.send("¡Carta usada!", ephemeral=True)
+        await interaction.followup.send(result, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
-        guild = interaction.guild
-        ch_id = interaction.channel.id if interaction.channel else None
-        g_id = guild.id if guild else None
-        if (carta.get("tipo_carta") or "").lower() == "trampa":
-            self.economia_db.log_trampa_uso(
-                user_id,
-                usuario_objetivo.id if usuario_objetivo else None,
-                int(carta_id),
-                str(carta.get("nombre") or "?"),
-                g_id,
-                ch_id,
-            )
-            if usuario_objetivo:
-                self.economia_db.mark_trampa_enviada(user_id)
-            else:
-                self.economia_db.bump_trampa_sin_objetivo(user_id)
-
-        actor = interaction.user
-        sc = getattr(self.bot, "shop_config", None) or {}
-        if isinstance(actor, discord.Member) and interaction.channel:
-            await card_effectos.aplicar_efecto_al_usar(
-                carta=carta,
-                actor=actor,
-                target=usuario_objetivo,
-                channel=interaction.channel,
-                economia_db=self.economia_db,
-                guild=interaction.guild,
-                trampa_carta_rol_id=int(sc.get("trampa_carta_rol_24h_id") or 0),
-                trampa_carta_rol_hours=int(sc.get("trampa_carta_rol_24h_hours") or 24),
-            )
-
-    # --- MODIFICADO: Nombre cambiado a 'vercarta' (sin aat_) ---
     @app_commands.command(name="vercarta", description="Muestra el detalle de una carta que posees.")
     @app_commands.rename(carta_id="carta-id")
     @app_commands.autocomplete(carta_id=card_inventory_autocomplete)

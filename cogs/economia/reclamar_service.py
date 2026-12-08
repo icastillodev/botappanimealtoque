@@ -408,9 +408,9 @@ def format_diaria_reclaim_blocked_explanation(prog: Dict[str, Any]) -> str:
         "_Luego **`?reclamar diaria 4`**._\n"
     )
     ah_txt = (
-        "**Diario — premio 5 (ahorcado del día):** completá el ahorcado en la web y enviá el resultado a Discord.\n"
+        "**Diario — premio 5 (ahorcado del día):** la web acredita el premio cuando terminás con Discord conectado.\n"
         f"· Ahorcado del día: **{_pv(prog.get('dia_ahorcado'))}/1** (`animealtoque.com/ahorcado`)\n"
-        "_Luego **`?reclamar diaria 5`**._\n"
+        "_Ver estado en **/inicio → Ahorcado**._\n"
     )
     return (
         "**Diario:** son **cinco premios** separados (`?reclamar diaria 1` … **`5`**).\n\n"
@@ -506,7 +506,7 @@ def build_reclaim_status_block(db: Any, _task_config: Dict[str, Any], user_id: i
         int(ps.get("mg_ret_roll_apuesta") or 0) >= 1
         and int(ps.get("mg_roll_casual") or 0) >= 1
         and int(ps.get("mg_duelo") or 0) >= 1
-        and int(ps.get("mg_voto_dom") or 0) >= 1
+        and (int(ps.get("mg_voto_dom") or 0) >= 1 or int(ps.get("mg_ahorcado") or 0) >= 1)
     )
     if int(ps.get("completado_minijuegos") or 0) == 1:
         lines.append("✅ **Minijuegos semanal (ref. 3)** — ya reclamado.")
@@ -786,29 +786,12 @@ def reclaim_rewards(
                     )
 
             elif objetivo == "diaria_ahorcado":
-                prog = db.get_progress_diaria(user_id)
-                if _diaria_sub_claimed(prog, "completado_diaria_ahorcado"):
-                    if not mute_claimed:
-                        mensajes_error.append("Diario 5 (ahorcado): ya cobrado hoy.")
-                    continue
-                if _diaria_ahorcado_ready(prog):
-                    pts = int(rewards.get("diaria_ahorcado") or 0)
-                    bl = int(rewards.get("diaria_ahorcado_blisters") or 0)
-                    if pts <= 0 and bl <= 0:
-                        mensajes_error.append("Diario 5: falta configuración de recompensa (rewards.diaria_ahorcado).")
-                        continue
-                    if pts:
-                        db.modify_points(user_id, pts)
-                    if bl > 0:
-                        _, bcol = db.modify_blisters(user_id, "trampa", bl)
-                        mensajes_exito.extend(bcol)
-                    if not db.claim_reward(user_id, "diaria_ahorcado"):
-                        continue
-                    extra = f" + {bl} Blister(s) 🃏" if bl else ""
-                    mensajes_exito.append(f"**Diario 5 — Ahorcado del día:** {fmt_toque_sentence(pts)}{extra}")
-                    reclamado_algo = True
-                elif tipo == "diaria_ahorcado":
-                    mensajes_error.append("**Diario 5:** completá el ahorcado del día en `animealtoque.com/ahorcado` y enviá tu resultado.")
+                if tipo == "diaria_ahorcado":
+                    progress = db.get_progress_diaria(user_id)
+                    mensajes_error.append(
+                        "Ahorcado: premio de hoy ya acreditado." if _diaria_sub_claimed(progress, "completado_diaria_ahorcado")
+                        else "Ahorcado: la diaria se acredita automáticamente con el resultado oficial. Revisalo en **/inicio → Ahorcado**."
+                    )
 
             elif objetivo == "semanal":
                 prog = db.get_progress_semanal(user_id)
@@ -867,7 +850,7 @@ def reclaim_rewards(
                     _pv(prog.get("mg_ret_roll_apuesta")) >= 1
                     and _pv(prog.get("mg_roll_casual")) >= 1
                     and _pv(prog.get("mg_duelo")) >= 1
-                    and _pv(prog.get("mg_voto_dom")) >= 1
+                    and (_pv(prog.get("mg_voto_dom")) >= 1 or _pv(prog.get("mg_ahorcado")) >= 1)
                 ):
                     pts = int(rewards.get("minijuegos_semanal", 150))
                     bl = int(rewards.get("minijuegos_semanal_blisters", 1))
@@ -879,7 +862,7 @@ def reclaim_rewards(
                     reclamado_algo = True
                 else:
                     if tipo:
-                        mensajes_error.append("Minijuegos: faltan reto con apuesta, roll casual, duelo y voto.")
+                        mensajes_error.append("Minijuegos: faltan reto con apuesta, roll casual, duelo y un Ahorcado oficial.")
         except Exception:
             log.exception("reclaim_rewards falló en objetivo=%s user=%s", objetivo, user_id)
             mensajes_error.append(f"{objetivo}: error interno al cobrar (avisá al staff).")

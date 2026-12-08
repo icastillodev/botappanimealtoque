@@ -151,6 +151,7 @@ class ComandosPrefijoCog(commands.Cog, name="Comandos Prefijo"):
                 "Tip rápido: `?roll*` · cartas (`?cartas` · `?miscartas`/`?vercartas` · `?catalogo` · `?vercarta`/`?carta` · `?abrir` · `?usar`) · oráculo · trivia · `?impostor` · `?animetop` · economía básica (`?puntos` · `?mi` · `?reclamar` · `?progreso`…) · `?comandos`.\n"
                 "**Guías largas / embeds grandes:** preferible en el **canal del bot** (más cómodo); en #general puede haber límites.\n"
                 "**Con `/`** — **solo staff**. Usuarios: usen comandos con **`?`**.\n\n"
+                "Lo más fácil: **/inicio** o **?inicio** para abrir el panel.\n\n"
                 "**Economía (`?` y `/`):** `?puntos` · `?inventario` · `?mi` · `?top` · `?tophist` · `?ranking` (tablas paginadas + botones) · `?reclamar` · `?progreso` · `?progresoayuda` · "
                 "`?diario` / `?diaria` (*daily*) · `?semanal` (*weekly*) · `?inicial` · `?cartas` · `?abrir` · `?miscartas` / `?vercartas` · `?catalogo` · `?vercarta` / `?carta` · `?usar`\n"
                 "**Impostor:** `?impostor` — cartelera · `?crearsimpostor` · `?entrar` · `?salir` · "
@@ -882,89 +883,29 @@ class ComandosPrefijoCog(commands.Cog, name="Comandos Prefijo"):
         await ctx.send(embed=embed, view=view)
 
     @commands.command()
-    async def abrir(self, ctx: commands.Context):
-        user_id = ctx.author.id
-        blisters = self.db.get_blisters_for_user(user_id)
-        if not blisters:
-            await ctx.send("No tenés blisters.")
-            return
-        cartas_nuevas: List[str] = []
-        count = 0
-        for b in blisters:
-            cant = b["cantidad"]
-            if cant <= 0:
-                continue
-            _, _ = self.db.modify_blisters(user_id, b["blister_tipo"], -cant)
-            count += cant
-            for _ in range(cant * 3):
-                if b["blister_tipo"].lower() == "trampa":
-                    c = self.card_db.get_random_card_blister_trampa()
-                else:
-                    c = self.card_db.get_random_card_by_rarity()
-                if c:
-                    self.db.add_card_to_inventory(user_id, c["carta_id"], 1)
-                    cartas_nuevas.append(c["nombre"])
-        if not cartas_nuevas:
-            await ctx.send("Error de stock de cartas (avisá al staff).")
-            return
-        resumen: dict = {}
-        for n in cartas_nuevas:
-            resumen[n] = resumen.get(n, 0) + 1
-        text = "\n".join(f"• {k} x{v}" for k, v in resumen.items())
-        await ctx.send(f"Abriste **{count}** blister(s).\n{text[:1800]}")
+    async def abrir(self, ctx: commands.Context, *, tipo: str = ""):
+        hub = self.bot.get_cog("CentroToque")
+        if not hub or not hub.allowed(ctx.guild):
+            return await ctx.send("Abrí tus sobres desde /inicio → Mis cartas.")
+        packs = hub.packs(ctx.author.id)
+        if not packs:
+            return await ctx.send("No tenés sobres para abrir.")
+        tipo = tipo.strip().lower()
+        if not tipo and len(packs) == 1:
+            tipo = packs[0][0]
+        if tipo not in {name for name, _ in packs}:
+            return await ctx.send("Elegí el tipo de sobre desde **/inicio → Mis cartas → Abrir 1 sobre**.")
+        _, result = hub.open_one(ctx.author.id, tipo)
+        await ctx.send(result, allowed_mentions=discord.AllowedMentions.none())
 
     @commands.command(aliases=["usarcarta"])
     @commands.cooldown(1, 10, commands.BucketType.user)
     async def usar(self, ctx: commands.Context, carta_id: str, target: Optional[discord.Member] = None):
-        if not carta_id.isdigit():
-            await ctx.send("Usá: `?usar <id_carta> [@alguien]` (el ID sale en `?miscartas` / `?vercartas`).")
-            return
-        cid = int(carta_id)
-        user_id = ctx.author.id
-        uso = self.db.get_card_usage_history(user_id, minutes=10)
-        if len(uso) >= 5:
-            await ctx.send("Límite: 5 cartas cada 10 minutos.")
-            return
-        if not self.db.get_card_from_inventory(user_id, cid):
-            await ctx.send("No tenés esa carta.")
-            return
-        self.db.use_card_from_inventory(user_id, cid)
-        self.db.log_card_usage(user_id)
-        c_data = self.card_db.get_carta_stock_by_id(cid)
-        if not c_data:
-            await ctx.send("Carta no encontrada en catálogo.")
-            return
-        g_id = ctx.guild.id if ctx.guild else None
-        if (c_data.get("tipo_carta") or "").lower() == "trampa":
-            self.db.log_trampa_uso(
-                user_id, target.id if target else None, cid, str(c_data.get("nombre") or "?"), g_id, ctx.channel.id
-            )
-            if target:
-                self.db.mark_trampa_enviada(user_id)
-            else:
-                self.db.bump_trampa_sin_objetivo(user_id)
-        titulo = "¡Carta activada!"
-        desc = f"**{ctx.author.display_name}** usó **{c_data['nombre']}**"
-        if target:
-            titulo = "¡Carta contra alguien!"
-            desc = f"**{ctx.author.display_name}** usó **{c_data['nombre']}** contra {target.mention}"
-        embed = discord.Embed(title=titulo, description=desc, color=discord.Color.red())
-        if c_data.get("url_imagen"):
-            embed.set_image(url=c_data["url_imagen"])
-        embed.add_field(name="Efecto", value=str(c_data.get("efecto") or "—"))
-        await ctx.send(embed=embed)
-        if ctx.guild and isinstance(ctx.author, discord.Member):
-            sc = getattr(self.bot, "shop_config", None) or {}
-            await card_effectos.aplicar_efecto_al_usar(
-                carta=c_data,
-                actor=ctx.author,
-                target=target,
-                channel=ctx.channel,
-                economia_db=self.db,
-                guild=ctx.guild,
-                trampa_carta_rol_id=int(sc.get("trampa_carta_rol_24h_id") or 0),
-                trampa_carta_rol_hours=int(sc.get("trampa_carta_rol_24h_hours") or 24),
-            )
+        hub = self.bot.get_cog("CentroToque")
+        if not hub or not carta_id.isascii() or not carta_id.isdecimal() or len(carta_id)>18:
+            return await ctx.send("Elegí la carta por nombre desde **/inicio → Mis cartas**.")
+        _, result = await hub.play_card(ctx.message.id, ctx.guild, ctx.author, int(carta_id), target)
+        await ctx.send(result, allowed_mentions=discord.AllowedMentions.none())
 
     @commands.command(aliases=["buscoimpostor", "busco", "lobbys", "cartelera"])
     @commands.cooldown(1, 45, commands.BucketType.channel)

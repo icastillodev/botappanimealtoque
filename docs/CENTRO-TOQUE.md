@@ -1,0 +1,26 @@
+# Centro de Anime al Toque
+
+Los miembros abren /inicio o ?inicio. El equipo con Gestionar servidor puede publicar un panel fijo con ?publicarpanel en el canal elegido y fijarlo desde Discord. Las vistas personales se abren de forma privada. Los comandos viejos siguen disponibles y ?abrir abre un solo sobre.
+
+## Configuración del bot
+
+- GUILD_ID identifica el Discord de Anime al Toque.
+- BOT_CHANNEL_ID es el canal del bot. AAT_CARD_CHANNEL_ID lo reemplaza como destino para cartas. No usar #general. El bot necesita ver y escribir en ese canal.
+- AAT_HANGMAN_HUB_KEY compartida con PHP. Cargarla fuera del repositorio. Por compatibilidad el bot puede reutilizar AHORCADO_WEBHOOK_SECRET si el servidor web usa el mismo valor. La ruta por defecto es https://animealtoque.com/ahorcado/api/discord-hub.php. AAT_HANGMAN_HUB_URL permite cambiarla.
+- AHORCADO_REMINDER_CHANNEL_ID elige un canal para el único aviso público diario. Si falta, se usa AHORCADO_DAILY_CHANNEL_ID cuando existe. No hay fallback a #general. AHORCADO_REMINDER_HOUR_UY vale 20 por defecto. Los avisos por DM se activan voluntariamente y el bot no los manda si no pudo comprobar el estado o si el miembro ya terminó.
+- AAT_HUB_STARTER_BLISTER vale 1 por defecto y entrega un sobre de relanzamiento por cuenta al registrar su primer reto del día. Para desactivarlo, usar 0.
+- ORACLE_HISTORY_CHANNEL_IDS y ORACLE_RANK_CHANNEL_IDS eligen los canales públicos autorizados. No se leen DMs, hilos privados ni canales con lectura restringida. Ver ORACULO-HISTORIAL.md para el permiso de historial, el intent de contenido y Ollama.
+
+## Premios y compatibilidad
+
+La web oficial es la única fuente de la diaria de Ahorcado. La primera ejecución reconcilia el reto de hoy y de ayer, incluidos quienes lo terminaron sin adivinar, y consulta el total de días del mes directamente en la web. Los Toque points ya pagados por la diaria no se pagan otra vez. Las prácticas y los mensajes compartidos no pueden acreditar premios. Los puntos de la liga web no cambian. La misión mensual da un sobre trampa al completar el reto en siete días distintos del mes. La semanal Minijuegos acepta un Ahorcado verificado en lugar del voto semanal viejo y conserva el voto ya registrado.
+
+La economía y los inventarios se mantienen. Las tablas del panel se crean al arrancar. Los efectos de cartas son visuales o de humor. No cambian permisos, roles ni silencian jugadores. El destinatario puede pausar la recepción. La cuota y el saldo se verifican antes de jugar. Si Discord rechaza la publicación se devuelve la copia.
+
+## Pasada de verificación
+
+1. Publicar primero el adaptador PHP y comprobar que devuelve el lote oficial autenticado, sin incluir usuarios de prueba reales en una publicación.
+2. Respaldar la base del bot con SQLite (backup consistente) y actualizar el checkout del bot. Si el checkout del servidor tiene cambios locales, revisar el diff antes de integrar. No resetear los datos.
+3. Reiniciar solo el proceso existente con PM2_HOME apuntando a la instancia de Anime al Toque. No lanzar otra copia del bot.
+4. Con dos cuentas de prueba, abrir /inicio, crear/entrar a Impostor, abrir un sobre, tirar una carta y pausarla desde la otra cuenta. Terminar el Ahorcado con una cuenta de prueba, ver el premio en el bot y confirmar que actualizar no duplica el saldo. Probar el Oráculo en un canal habilitado y en uno restringido.
+5. Configurar los canales de cartas y avisos antes de fijar el panel en el canal para miembros.

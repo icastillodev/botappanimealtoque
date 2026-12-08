@@ -219,7 +219,7 @@ def build_progreso_resumen_pages(db: Any, task_config: Dict[str, Any], user_id: 
         int(sem.get("mg_ret_roll_apuesta") or 0) >= 1
         and int(sem.get("mg_roll_casual") or 0) >= 1
         and int(sem.get("mg_duelo") or 0) >= 1
-        and int(sem.get("mg_voto_dom") or 0) >= 1
+        and max(int(sem.get("mg_voto_dom") or 0), int(sem.get("mg_ahorcado") or 0)) >= 1
     )
     ini_claimed = inicial_all_claimed(ini)
     ini_ready = not ini_claimed and (
@@ -687,7 +687,7 @@ def build_pages_semanal(db: Any, task_config: Dict[str, Any], user_id: int) -> L
     rc = int(prog.get("mg_roll_casual") or 0)
     du = int(prog.get("mg_duelo") or 0)
     rps = int(prog.get("mg_rps") or 0)
-    vo = int(prog.get("mg_voto_dom") or 0)
+    vo = max(int(prog.get("mg_voto_dom") or 0), int(prog.get("mg_ahorcado") or 0))
     pie_mg = (
         "✅ **Minijuegos** (*minigames*) ya reclamados (`?reclamar minijuegos`)."
         if int(prog.get("completado_minijuegos") or 0) == 1
@@ -702,7 +702,7 @@ def build_pages_semanal(db: Any, task_config: Dict[str, Any], user_id: int) -> L
             _tline(rc >= 1, "Roll casual", "`/aat-roll` o `?roll`"),
             _tline(rps >= 1, "Piedra / papel / tijera", "`/aat-rps-retar` · `/aat-rps-elegir`"),
             _tline(du >= 1, "Duelo completado", "`/aat-duelo-aceptar`"),
-            _tline(vo >= 1, "Voto semanal", "`/aat-voto-semanal`"),
+            _tline(vo >= 1, "Ahorcado oficial", "**/inicio → Ahorcado**"),
         ]
     )
     e4 = discord.Embed(
