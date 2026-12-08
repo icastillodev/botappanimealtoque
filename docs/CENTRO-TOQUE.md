@@ -1,13 +1,13 @@
 # Centro de Anime al Toque
 
-Los miembros abren /inicio o ?inicio. El equipo con Gestionar servidor puede publicar un panel fijo con ?publicarpanel en el canal elegido y fijarlo desde Discord. Las vistas personales se abren de forma privada. Los comandos viejos siguen disponibles y ?abrir abre un solo sobre.
+Los miembros abren /inicio desde cualquier canal del servidor. Todas las pestañas se editan dentro de una sola respuesta que ve únicamente esa persona. El equipo con Gestionar servidor puede publicar un único botón con ?publicarpanel en un canal distinto de #general. El botón abre una copia privada del panel. El atajo ?inicio se ofrece solo en el canal de juegos y su botón temporal también abre el panel privado. Los comandos viejos siguen disponibles y ?abrir abre un solo sobre.
 
 ## Configuración del bot
 
 - GUILD_ID identifica el Discord de Anime al Toque.
-- BOT_CHANNEL_ID es el canal del bot. AAT_CARD_CHANNEL_ID lo reemplaza como destino para cartas. No usar #general. El bot necesita ver y escribir en ese canal.
+- BOT_CHANNEL_ID es el canal del bot. AAT_CARD_CHANNEL_ID lo reemplaza como destino para cartas y retos públicos entre miembros. Ni el canal general ni los hilos de general pueden recibirlos desde el panel. El bot necesita ver y escribir en el canal de juegos.
 - AAT_HANGMAN_HUB_KEY compartida con PHP. Cargarla fuera del repositorio. Por compatibilidad el bot puede reutilizar AHORCADO_WEBHOOK_SECRET si el servidor web usa el mismo valor. La ruta por defecto es https://animealtoque.com/ahorcado/api/discord-hub.php. AAT_HANGMAN_HUB_URL permite cambiarla.
-- AHORCADO_REMINDER_CHANNEL_ID elige un canal para el único aviso público diario. Si falta, se usa AHORCADO_DAILY_CHANNEL_ID cuando existe. No hay fallback a #general. AHORCADO_REMINDER_HOUR_UY vale 20 por defecto. Los avisos por DM se activan voluntariamente y el bot no los manda si no pudo comprobar el estado o si el miembro ya terminó.
+- AHORCADO_REMINDER_CHANNEL_ID elige un canal para el único aviso público diario. En blanco no se publica ningún anuncio. El bot ignora el canal general incluso si se configura por error. AHORCADO_SHARE_CHANNEL_ID permite dar formato a resultados compartidos solo en el canal elegido (o en el de avisos cuando se configuró). AHORCADO_REMINDER_HOUR_UY vale 20 por defecto. Los avisos por DM se activan voluntariamente y el bot no los manda si no pudo comprobar el estado o si el miembro ya terminó.
 - AAT_HUB_STARTER_BLISTER vale 1 por defecto y entrega un sobre de relanzamiento por cuenta al registrar su primer reto del día. Para desactivarlo, usar 0.
 - ORACLE_HISTORY_CHANNEL_IDS y ORACLE_RANK_CHANNEL_IDS eligen los canales públicos autorizados. No se leen DMs, hilos privados ni canales con lectura restringida. Ver ORACULO-HISTORIAL.md para el permiso de historial, el intent de contenido y Ollama.
 
@@ -23,4 +23,4 @@ La economía y los inventarios se mantienen. Las tablas del panel se crean al ar
 2. Respaldar la base del bot con SQLite (backup consistente) y actualizar el checkout del bot. Si el checkout del servidor tiene cambios locales, revisar el diff antes de integrar. No resetear los datos.
 3. Reiniciar solo el proceso existente con PM2_HOME apuntando a la instancia de Anime al Toque. No lanzar otra copia del bot.
 4. Con dos cuentas de prueba, abrir /inicio, crear/entrar a Impostor, abrir un sobre, tirar una carta y pausarla desde la otra cuenta. Terminar el Ahorcado con una cuenta de prueba, ver el premio en el bot y confirmar que actualizar no duplica el saldo. Probar el Oráculo en un canal habilitado y en uno restringido.
-5. Configurar los canales de cartas y avisos antes de fijar el panel en el canal para miembros.
+5. Configurar el canal de cartas y confirmar que el panel es privado también cuando se abre en #general. Dejar el aviso público desactivado si no se eligió un canal para recordatorios. Publicar el botón fijo es opcional.

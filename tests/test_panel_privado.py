@@ -1,0 +1,95 @@
+from datetime import date
+import os
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+import discord
+
+from cogs.centro_toque import CentroToque
+from cogs.centro_toque.quick_games import game_room_only
+from cogs.centro_toque.views import PrivateHome, PublicPanel
+
+
+class PrivacyTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.hub = object.__new__(CentroToque)
+        self.hub.general_channel = 10
+        self.hub.game_channel = 20
+        self.hub.reminder_channel = 10
+        self.hub.guild_id = 2
+        self.hub.bot = Mock()
+        self.hub.store = Mock()
+        self.hub.hangman = Mock(configured=True)
+        self.hub.state = AsyncMock()
+
+        self.guild = Mock(spec=discord.Guild, id=2)
+        self.member = Mock(spec=discord.Member, id=3, bot=False)
+        self.member.send = AsyncMock()
+        self.general = Mock(spec=discord.TextChannel, id=10, name="general")
+        self.general.guild = self.guild
+        self.general.send = AsyncMock()
+        self.game = Mock(spec=discord.TextChannel, id=20, name="juegos")
+        self.game.guild = self.guild
+        self.game.mention = "<#20>"
+        self.guild.get_channel.side_effect = {10: self.general, 20: self.game}.get
+        self.hub.bot.get_channel.side_effect = self.guild.get_channel.side_effect
+
+    async def test_slash_from_general_sends_an_ephemeral_owner_bound_home(self):
+        ctx = Mock(interaction=object(), guild=self.guild, author=self.member, channel=self.general)
+        ctx.send = AsyncMock()
+        await self.hub.inicio.callback(self.hub, ctx)
+        output = ctx.send.await_args.kwargs
+        self.assertTrue(output["ephemeral"])
+        self.assertIsInstance(output["view"], PrivateHome)
+        self.assertEqual(output["view"].user, self.member.id)
+        self.assertEqual(len(output["view"].children), 5)
+        self.general.send.assert_not_awaited()
+
+    async def test_prefix_does_not_publish_or_send_balance_in_general(self):
+        ctx = Mock(interaction=None, guild=self.guild, author=self.member, channel=self.general)
+        ctx.send = AsyncMock()
+        await self.hub.inicio.callback(self.hub, ctx)
+        ctx.send.assert_not_awaited()
+        await self.hub.publicarpanel.callback(self.hub, ctx)
+        ctx.send.assert_not_awaited()
+
+    async def test_lobby_button_creates_a_private_copy_instead_of_editing_public_message(self):
+        view = PublicPanel(self.hub)
+        self.assertTrue(view.is_persistent())
+        self.assertEqual(len(view.children), 1)
+        i = Mock(guild=self.guild, user=self.member)
+        i.response.is_done.return_value = False
+        i.response.send_message = AsyncMock()
+        i.response.edit_message = AsyncMock()
+        await view.children[0].callback(i)
+        kwargs = i.response.send_message.await_args.kwargs
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertIsInstance(kwargs["view"], PrivateHome)
+        i.response.edit_message.assert_not_awaited()
+
+    async def test_general_and_its_threads_cannot_receive_panel_posts(self):
+        thread = Mock(spec=discord.Thread, id=11)
+        thread.parent = self.general
+        self.assertTrue(self.hub.is_general(thread))
+        self.assertFalse(self.hub.allows_public_game(self.general))
+        i = Mock(guild=self.guild, user=self.member, channel=self.general, channel_id=self.general.id)
+        i.response.send_message = AsyncMock()
+        self.assertFalse(await game_room_only(self.hub, i))
+        self.assertTrue(i.response.send_message.await_args.kwargs["ephemeral"])
+        self.general.send.assert_not_awaited()
+
+    async def test_old_daily_channel_is_not_inherited(self):
+        with patch.dict(os.environ, {"AHORCADO_DAILY_CHANNEL_ID": "10", "AHORCADO_REMINDER_CHANNEL_ID": ""}), \
+             patch("cogs.centro_toque.HubStore"):
+            self.assertEqual(CentroToque(Mock()).reminder_channel, 0)
+
+    async def test_no_general_reminder_even_if_configured_and_no_dm_after_completion(self):
+        ref = date(2026, 12, 8)
+        self.hub.store.reminder_users.return_value = [self.member.id]
+        self.guild.get_member.return_value = self.member
+        self.hub.state.return_value = {"day": ref.isoformat(), "round": {"outcome": "won"}}
+        self.hub.store.reserve_notice.return_value = True
+        await self.hub.send_reminders(ref)
+        self.general.send.assert_not_awaited()
+        self.member.send.assert_not_awaited()
+        self.hub.store.reserve_notice.assert_called_once_with(self.guild.id, self.member.id, ref)

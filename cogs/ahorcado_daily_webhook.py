@@ -91,6 +91,11 @@ class AhorcadoDailyWebhookCog(commands.Cog):
         # Cuando alguien pega el cuadrito del share del ahorcado, respondemos con embed + botones.
         if message.author.bot or not message.guild:
             return
+        hub = self.bot.get_cog("CentroToque")
+        if not hub or not hub.allowed(message.guild) or not hub.share_channel:
+            return
+        if message.channel.id != hub.share_channel or hub.is_general(message.channel):
+            return
         txt = (message.content or "").strip()
         if len(txt) < 30:
             return

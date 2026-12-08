@@ -14,6 +14,21 @@ def in_guild(row, guild_id):
     return bool(row and int(row.get("guild_id") or 0) == guild_id)
 
 
+async def game_room_only(hub, i):
+    if hub.allows_public_game(i.channel) and not is_impostor_lobby_channel(i.channel_id):
+        return True
+    channel = hub.collaboration_channel(i.guild)
+    message = "Los retos entre miembros van en el canal de juegos, para no llenar este chat."
+    if channel and channel.permissions_for(i.user).view_channel:
+        message += f" Abrí **/inicio** en {channel.mention}."
+    await i.response.send_message(message, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    return False
+
+
+def right_invite_room(hub, i, row):
+    return in_guild(row, i.guild.id) and hub.allows_public_game(i.guild.get_channel(int(row.get("channel_id") or 0)))
+
+
 async def menu(hub, i, *, note=None):
     view = PrivateView(hub, i.user.id)
     games = hub.bot.get_cog("Economia Minijuegos")
@@ -35,26 +50,28 @@ async def menu(hub, i, *, note=None):
         view.button("Jugar piedra, papel o tijera", challenge_ppt)
 
         async def accept_roll(it):
+            if not await game_room_only(hub, it):
+                return
             row = hub.db.minijuego_invite_pending_for_target_kinds(it.user.id, ("roll_bet", "roll_casual"))
-            if not in_guild(row, it.guild.id):
+            if not right_invite_room(hub, it, row):
                 return await menu(hub, it, note="Ya no tenés un reto de dados pendiente.")
             await games.aat_roll_aceptar.callback(games, it)
 
         async def accept_ppt(it):
             row = hub.db.minijuego_invite_pending_for_target_kinds(it.user.id, ("rps_bet", "rps_casual"))
-            if not in_guild(row, it.guild.id):
+            if not right_invite_room(hub, it, row):
                 return await menu(hub, it, note="Ya no tenés un reto de PPT pendiente.")
             await games.aat_rps_aceptar.callback(games, it)
 
         if in_guild(hub.db.minijuego_invite_pending_for_target_kinds(i.user.id, ("roll_bet", "roll_casual")), i.guild.id):
             view.button("Aceptar reto de dados", accept_roll, row=1)
-        if in_guild(hub.db.minijuego_invite_pending_for_target_kinds(i.user.id, ("rps_bet", "rps_casual")), i.guild.id):
+        if right_invite_room(hub, i, hub.db.minijuego_invite_pending_for_target_kinds(i.user.id, ("rps_bet", "rps_casual"))):
             view.button("Aceptar reto de PPT", accept_ppt, row=1)
-        if in_guild(hub.db.minijuego_invite_pending_rps_for_user(i.user.id), i.guild.id):
+        if right_invite_room(hub, i, hub.db.minijuego_invite_pending_rps_for_user(i.user.id)):
             for pick in ("piedra", "papel", "tijera"):
                 async def play(it, current=pick):
                     row = hub.db.minijuego_invite_pending_rps_for_user(it.user.id)
-                    if not in_guild(row, it.guild.id):
+                    if not right_invite_room(hub, it, row):
                         return await menu(hub, it, note="Esa partida ya no está abierta.")
                     await games.aat_rps_elegir.callback(games, it, current)
 
@@ -67,8 +84,8 @@ async def menu(hub, i, *, note=None):
 
 
 async def choose_rival(hub, i, kind):
-    if is_impostor_lobby_channel(i.channel_id):
-        return await i.response.send_message("Abrí el panel de minijuegos fuera de la sala de Impostor.", ephemeral=True)
+    if not await game_room_only(hub, i):
+        return
     view = PrivateView(hub, i.user.id)
     people = discord.ui.UserSelect(placeholder="Elegí una persona del servidor")
 
@@ -76,6 +93,8 @@ async def choose_rival(hub, i, kind):
         opponent = people.values[0]
         if not isinstance(opponent, discord.Member) or opponent.bot or opponent.id == it.user.id:
             return await it.response.send_message("Elegí a otra persona que pueda jugar.", ephemeral=True)
+        if not await game_room_only(hub, it):
+            return
         if kind == "dados":
             return await it.response.send_modal(DiceInvite(hub, opponent.id))
         games = hub.bot.get_cog("Economia Minijuegos")
@@ -111,6 +130,6 @@ class DiceInvite(discord.ui.Modal, title="Invitar a un reto de dados"):
         raw = str(self.stake.value).strip()
         if not games or not opp or not raw.isascii() or not raw.isdecimal() or not 0 <= int(raw) <= 5000:
             return await i.response.send_message("El reto necesita un jugador y entre 0 y 5000 Toque points.", ephemeral=True)
-        if is_impostor_lobby_channel(i.channel_id):
-            return await i.response.send_message("Creá el reto fuera de la sala de Impostor.", ephemeral=True)
+        if not await game_room_only(self.hub, i):
+            return
         await games.aat_roll_retar.callback(games, i, opp, int(raw))

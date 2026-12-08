@@ -885,6 +885,8 @@ class ComandosPrefijoCog(commands.Cog, name="Comandos Prefijo"):
     @commands.command()
     async def abrir(self, ctx: commands.Context, *, tipo: str = ""):
         hub = self.bot.get_cog("CentroToque")
+        if hub and hub.is_general(ctx.channel):
+            return
         if not hub or not hub.allowed(ctx.guild):
             return await ctx.send("Abrí tus sobres desde /inicio → Mis cartas.")
         packs = hub.packs(ctx.author.id)
@@ -902,6 +904,8 @@ class ComandosPrefijoCog(commands.Cog, name="Comandos Prefijo"):
     @commands.cooldown(1, 10, commands.BucketType.user)
     async def usar(self, ctx: commands.Context, carta_id: str, target: Optional[discord.Member] = None):
         hub = self.bot.get_cog("CentroToque")
+        if hub and hub.is_general(ctx.channel):
+            return
         if not hub or not carta_id.isascii() or not carta_id.isdecimal() or len(carta_id)>18:
             return await ctx.send("Elegí la carta por nombre desde **/inicio → Mis cartas**.")
         _, result = await hub.play_card(ctx.message.id, ctx.guild, ctx.author, int(carta_id), target)

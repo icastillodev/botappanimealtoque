@@ -24,9 +24,9 @@ def safe_label(text, limit=90):
 
 def home_embed():
     return discord.Embed(
-        title="Anime al Toque · Centro del servidor",
+        title="Anime al Toque · Mi panel",
         description=(
-            "Elegí qué querés hacer. Tu saldo, cartas y misiones se abren en privado.\n\n"
+            "🔒 Solo vos ves este panel. Elegí qué querés hacer.\n\n"
             "🎯 **Misiones** · progreso y premios\n"
             "🃏 **Mis cartas** · abrir sobres y jugar una carta\n"
             "🪢 **Ahorcado** · reto de hoy y clasificación\n"
@@ -40,14 +40,16 @@ def home_embed():
 class PublicPanel(discord.ui.View):
     def __init__(self, hub):
         super().__init__(timeout=None)
-        for slot, (label, icon) in NAV.items():
-            button = discord.ui.Button(label=label, emoji=icon, custom_id=f"aat:hub:{slot}:1")
+        button = discord.ui.Button(
+            label="Abrir mi panel", emoji="🔒", style=discord.ButtonStyle.primary, custom_id="aat:hub:private:1",
+        )
 
-            async def select(i, current=slot):
-                await open_section(hub, i, current)
+        async def open_private(i):
+            if await permitted(hub, i):
+                await render(i, home_embed(), PrivateHome(hub, i.user.id), replace=False)
 
-            button.callback = select
-            self.add_item(button)
+        button.callback = open_private
+        self.add_item(button)
 
 
 class ReminderPanel(discord.ui.View):
@@ -101,10 +103,23 @@ class PrivateView(discord.ui.View):
     def back(self, section=None, *, row=4):
         async def go(i):
             if section is None:
-                return await render(i, home_embed(), PublicPanel(self.hub), replace=True)
+                return await render(i, home_embed(), PrivateHome(self.hub, self.user), replace=True)
             await open_section(self.hub, i, section, replace=True)
 
         self.button("← Volver" if section else "⌂ Inicio", go, row=row)
+
+
+class PrivateHome(PrivateView):
+    def __init__(self, hub, user):
+        super().__init__(hub, user)
+        for slot, (label, icon) in NAV.items():
+            item = discord.ui.Button(label=label, emoji=icon, row=0)
+
+            async def select(i, current=slot):
+                await open_section(hub, i, current, replace=True)
+
+            item.callback = select
+            self.add_item(item)
 
 
 async def permitted(hub, i):

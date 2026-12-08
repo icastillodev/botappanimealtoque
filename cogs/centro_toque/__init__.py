@@ -16,7 +16,7 @@ from cogs.impostor.zone import is_impostor_lobby_channel
 
 from .hangman import Hangman, HangmanUnavailable, WEB
 from .store import HubStore, UY, today
-from .views import PublicPanel, ReminderPanel, home_embed, safe_label
+from .views import PrivateHome, PublicPanel, ReminderPanel, home_embed, safe_label
 
 log = logging.getLogger(__name__)
 NO_PINGS = discord.AllowedMentions.none()
@@ -42,7 +42,9 @@ class CentroToque(commands.Cog, name="CentroToque"):
         self.hangman = Hangman()
         self.guild_id = env_id("GUILD_ID")
         self.game_channel = env_id("AAT_CARD_CHANNEL_ID") or env_id("BOT_CHANNEL_ID")
-        self.reminder_channel = env_id("AHORCADO_REMINDER_CHANNEL_ID") or env_id("AHORCADO_DAILY_CHANNEL_ID")
+        self.general_channel = env_id("GENERAL_CHANNEL_ID")
+        self.reminder_channel = env_id("AHORCADO_REMINDER_CHANNEL_ID")
+        self.share_channel = env_id("AHORCADO_SHARE_CHANNEL_ID") or self.reminder_channel
         hour = (os.getenv("AHORCADO_REMINDER_HOUR_UY") or "20").strip()
         self.reminder_hour = int(hour) if hour.isascii() and hour.isdecimal() and int(hour) <= 22 else 20
         self.starter_enabled = env_on("AAT_HUB_STARTER_BLISTER", "1")
@@ -52,6 +54,28 @@ class CentroToque(commands.Cog, name="CentroToque"):
 
     def allowed(self, guild):
         return bool(guild and (not self.guild_id or guild.id == self.guild_id))
+
+    def is_general(self, channel):
+        return any(
+            place is not None and (
+                getattr(place, "id", 0) == self.general_channel
+                or str(getattr(place, "name", "")).strip().casefold() == "general"
+            ) for place in (channel, getattr(channel, "parent", None))
+        )
+
+    def collaboration_channel(self, guild):
+        channel = guild.get_channel(self.game_channel)
+        return channel if isinstance(channel, discord.TextChannel) and not self.is_general(channel) else None
+
+    def allows_public_game(self, channel):
+        return isinstance(channel, discord.TextChannel) and channel.id == self.game_channel and not self.is_general(channel)
+
+    def launcher_embed(self):
+        return discord.Embed(
+            title="🎮 Anime al Toque",
+            description="Abrí tus misiones, cartas y juegos. La respuesta la ves **solo vos**. También podés usar **/inicio**.",
+            color=discord.Color.gold(),
+        )
 
     async def cog_load(self):
         self.bot.add_view(self.root)
@@ -71,16 +95,21 @@ class CentroToque(commands.Cog, name="CentroToque"):
     async def inicio(self, ctx):
         if not self.allowed(ctx.guild):
             return
-        await ctx.send(embed=home_embed(), view=PublicPanel(self), ephemeral=True, allowed_mentions=NO_PINGS)
+        if ctx.interaction is not None:
+            return await ctx.send(embed=home_embed(), view=PrivateHome(self, ctx.author.id), ephemeral=True, allowed_mentions=NO_PINGS)
+        # Un mensaje con prefijo no puede recibir una respuesta efímera de Discord.
+        # Dejá esta alternativa solo en el canal de juegos, nunca en #general.
+        if self.allows_public_game(ctx.channel):
+            await ctx.send(embed=self.launcher_embed(), view=PublicPanel(self), delete_after=60, allowed_mentions=NO_PINGS)
 
     @commands.command(name="publicarpanel")
     @commands.guild_only()
     @commands.has_guild_permissions(manage_guild=True)
     async def publicarpanel(self, ctx):
         """Publica un panel permanente en este canal. El staff decide si lo fija."""
-        if not self.allowed(ctx.guild):
+        if not self.allowed(ctx.guild) or self.is_general(ctx.channel) or not isinstance(ctx.channel, discord.TextChannel):
             return
-        await ctx.send(embed=home_embed(), view=PublicPanel(self), allowed_mentions=NO_PINGS)
+        await ctx.send(embed=self.launcher_embed(), view=PublicPanel(self), allowed_mentions=NO_PINGS)
 
     async def state(self, user, *, rank=False):
         ref = today()
@@ -136,7 +165,7 @@ class CentroToque(commands.Cog, name="CentroToque"):
             guild = self.bot.get_guild(self.guild_id)
         if not guild:
             return
-        if isinstance(channel, discord.TextChannel) and channel.guild.id == guild.id:
+        if isinstance(channel, discord.TextChannel) and channel.guild.id == guild.id and not self.is_general(channel):
             if self.store.reserve_notice(guild.id, 0, ref):
                 try:
                     await channel.send(
@@ -198,12 +227,8 @@ class CentroToque(commands.Cog, name="CentroToque"):
     async def play_card(self, request, guild, user, card_id, target=None, *, message_id=None):
         if not self.allowed(guild) or not isinstance(user, discord.Member):
             return False, "Jugá las cartas desde el servidor."
-        channel = guild.get_channel(self.game_channel)
-        general = env_id("GENERAL_CHANNEL_ID")
-        if (
-            not isinstance(channel, discord.TextChannel) or channel.id == general
-            or not channel.permissions_for(user).view_channel
-        ):
+        channel = self.collaboration_channel(guild)
+        if channel is None or not channel.permissions_for(user).view_channel:
             return False, "Todavía no hay una zona de cartas habilitada para vos."
         if target and (
             not isinstance(target, discord.Member) or target.bot or target.id == user.id
