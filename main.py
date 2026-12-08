@@ -11,6 +11,7 @@ from discord.ext import commands
 from typing import Any, Optional
 
 from dotenv import load_dotenv
+from bot_prefix import text_prefix
 
 # --- Importamos Votacion (V5) ---
 from cogs.votacion.db_manager import PollDBManagerV5, DB_FILE as POLL_DB_FILE
@@ -101,7 +102,7 @@ class MiBot(commands.Bot):
         
         # Prefijo de comandos de texto (por convivencia con otros bots del servidor)
         # case_insensitive: ?GUIA / ?guia — evita CommandNotFound silencioso en móviles con caps.
-        super().__init__(command_prefix="?", intents=intents, case_insensitive=True)
+        super().__init__(command_prefix=text_prefix, intents=intents, case_insensitive=True)
         
         self.log = logging.getLogger(self.__class__.__name__)
 
@@ -135,7 +136,7 @@ class MiBot(commands.Bot):
         gid = ctx.guild.id if ctx.guild else None
         cid = ctx.channel.id if ctx.channel else None
         uid = ctx.author.id if ctx.author else None
-        line = f"[?] OK comando={cmd} guild={gid} channel={cid} user={uid}"
+        line = f"[{ctx.prefix or '?'}] OK comando={cmd} guild={gid} channel={cid} user={uid}"
         if _env_truthy("BOT_LOG_PREFIX_COMMANDS"):
             self.log.info(line)
         else:

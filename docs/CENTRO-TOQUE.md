@@ -1,6 +1,6 @@
 # Centro de Anime al Toque
 
-Los miembros abren /inicio desde cualquier canal del servidor. Todas las pestañas se editan dentro de una sola respuesta que ve únicamente esa persona. El equipo con Gestionar servidor puede publicar un único botón con ?publicarpanel en un canal distinto de #general. El botón abre una copia privada del panel. El atajo ?inicio se ofrece solo en el canal de juegos y su botón temporal también abre el panel privado. Los comandos viejos siguen disponibles y ?abrir abre un solo sobre.
+Los miembros abren /inicio desde cualquier canal del servidor. Todas las pestañas se editan dentro de una sola respuesta que ve únicamente esa persona. El equipo con Gestionar servidor puede publicar un único botón con ?publicarpanel en un canal distinto de #general. El botón abre una copia privada del panel. Los atajos ?inicio y !inicio se ofrecen solo en el canal de juegos y su botón temporal también abre el panel privado. Los comandos viejos siguen disponibles y ?abrir abre un solo sobre.
 
 ## Configuración del bot
 
