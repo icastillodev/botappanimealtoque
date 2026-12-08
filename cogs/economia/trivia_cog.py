@@ -94,6 +94,27 @@ def _expand_all_accepted_norms(answers: List[str]) -> Set[str]:
     return {x for x in acc if x}
 
 
+def _question_answer_norms(question: Dict[str, Any]) -> Set[str]:
+    answers = question["answers"]
+    if question.get("exact") is True:
+        # The editorial bank lists the short forms that are valid for this specific question.
+        # Accents, case and spaces still normalize as before, but lone words are not inferred.
+        return {value for answer in answers if (value := _norm_answer(answer))}
+    return _expand_all_accepted_norms(answers)
+
+
+def _configured_anilist_mix() -> float:
+    enabled = (os.getenv("TRIVIA_USE_ANILIST") or "").strip().lower()
+    mix = (os.getenv("TRIVIA_ANILIST_MIX") or "").strip()
+    if enabled in ("0", "false", "no", "off") or not (enabled or mix):
+        return 0.0
+    try:
+        return min(1.0, max(0.0, float(mix or "0.65")))
+    except ValueError:
+        log.warning("Trivia: TRIVIA_ANILIST_MIX inválido; queda el banco editorial.")
+        return 0.0
+
+
 def _plain_line_as_trivia_guess(content: str) -> Optional[str]:
     """
     Mensaje sin `?`: una línea corta o que empiece por `responder`/`respuesta`.
@@ -138,7 +159,10 @@ def _load_questions(path: Path) -> List[Dict[str, Any]]:
                 accepts = [a_raw.strip()]
             if not accepts:
                 continue
-            out.append({"q": q, "answers": accepts})
+            question = {"q": q, "answers": accepts}
+            if item.get("exact") is True:
+                question["exact"] = True
+            out.append(question)
         return out
     except Exception as e:
         log.exception("Error leyendo trivia JSON: %s", e)
@@ -336,19 +360,12 @@ class AnimeTriviaCog(commands.Cog, name="Trivia anime"):
             return
 
         pick: Optional[Dict[str, Any]] = None
-        ani_on = (os.getenv("TRIVIA_USE_ANILIST", "1") or "1").strip().lower() not in (
-            "0",
-            "false",
-            "no",
-            "off",
-        )
-        mix = float(os.getenv("TRIVIA_ANILIST_MIX", "0.65") or 0.65)
-        if ani_on:
+        mix = _configured_anilist_mix()
+        if mix > 0 and (mix >= 1 or random.random() < mix):
             try:
                 from .trivia_anilist import try_fetch_anilist_trivia_question
 
-                if mix >= 1 or random.random() < mix or not self._questions:
-                    pick = await try_fetch_anilist_trivia_question()
+                pick = await try_fetch_anilist_trivia_question()
             except Exception:
                 log.debug("trivia anilist opcional falló", exc_info=True)
 
@@ -360,7 +377,7 @@ class AnimeTriviaCog(commands.Cog, name="Trivia anime"):
             pick = random.choice(self._questions)
         q = pick["q"]
         answers: List[str] = pick["answers"]
-        norm_set = _expand_all_accepted_norms(answers)
+        norm_set = _question_answer_norms(pick)
         if not norm_set:
             self._inc_done(day)
             return
@@ -377,8 +394,11 @@ class AnimeTriviaCog(commands.Cog, name="Trivia anime"):
             f"**Formas válidas:**\n"
             f"• `?r` + respuesta — *ejemplo:* `?r Kaneki`\n"
             f"• `?respuestapregunta` / `?rtrivia` + respuesta\n"
-            f"• Podés poner **solo nombre, solo apellido, nombre+apellido** (en cualquier orden pegado) si alcanza.\n"
         )
+        if pick.get("exact") is True:
+            formas += "• Se aceptan las variantes habituales y los nombres cortos cuando son claros.\n"
+        else:
+            formas += "• Podés poner **solo nombre, solo apellido o nombre y apellido**, si alcanza.\n"
         if plain:
             formas += (
                 "• **Sin `?`:** una línea corta o `responder …` / `respuesta …` en el mismo canal.\n"
