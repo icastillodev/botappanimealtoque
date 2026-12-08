@@ -109,6 +109,35 @@ class PrivateView(discord.ui.View):
         self.button("← Volver" if section else "⌂ Inicio", go, row=row)
 
 
+class PrefixLauncher(PrivateView):
+    def __init__(self, hub, user):
+        super().__init__(hub, user)
+        self.timeout = 60
+        self.opened = False
+        self.button("Abrir mi panel", self.open_private, style=discord.ButtonStyle.primary)
+
+    async def open_private(self, i):
+        if self.opened:
+            return await i.response.send_message("Ese panel ya se abrió.", ephemeral=True, allowed_mentions=NO_PINGS)
+        self.opened = True
+        try:
+            await render(i, home_embed(), PrivateHome(self.hub, self.user), replace=False)
+        except discord.HTTPException:
+            self.opened = False
+            raise
+        self.stop()
+        if i.message:
+            try:
+                await i.message.delete()
+            except discord.NotFound:
+                pass
+            except discord.HTTPException:
+                try:
+                    await i.message.edit(view=None)
+                except discord.HTTPException as error:
+                    log.debug("No se pudo limpiar el lanzador temporal (%s)", error.status)
+
+
 class PrivateHome(PrivateView):
     def __init__(self, hub, user):
         super().__init__(hub, user)

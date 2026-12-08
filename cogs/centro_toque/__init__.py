@@ -16,7 +16,7 @@ from cogs.impostor.zone import is_impostor_lobby_channel
 
 from .hangman import Hangman, HangmanUnavailable
 from .store import HubStore, UY, today
-from .views import PrivateHome, PublicPanel, ReminderPanel, home_embed, safe_label
+from .views import PrefixLauncher, PrivateHome, PublicPanel, ReminderPanel, home_embed, safe_label
 
 log = logging.getLogger(__name__)
 NO_PINGS = discord.AllowedMentions.none()
@@ -96,8 +96,13 @@ class CentroToque(commands.Cog, name="CentroToque"):
             return
         if ctx.interaction is not None:
             return await ctx.send(embed=home_embed(), view=PrivateHome(self, ctx.author.id), ephemeral=True, allowed_mentions=NO_PINGS)
-        # Un mensaje con prefijo no puede recibir una respuesta efímera de Discord.
-        # Dejá esta alternativa solo en el canal de juegos, nunca en #general.
+        if ctx.prefix == "!":
+            # El comando de texto solo deja un botón. El clic abre el panel efímero.
+            try:
+                return await ctx.send(view=PrefixLauncher(self, ctx.author.id), delete_after=60, allowed_mentions=NO_PINGS)
+            except discord.Forbidden:
+                return
+        # El atajo histórico ?inicio mantiene su alcance en el canal de juegos.
         if self.allows_public_game(ctx.channel):
             await ctx.send(embed=self.launcher_embed(), view=PublicPanel(self), delete_after=60, allowed_mentions=NO_PINGS)
 

@@ -8,7 +8,7 @@ from discord.ext import commands
 
 from cogs.centro_toque import CentroToque, setup
 from cogs.centro_toque.quick_games import game_room_only
-from cogs.centro_toque.views import PrivateHome, PublicPanel, ReminderPanel, hangman_actions
+from cogs.centro_toque.views import PrefixLauncher, PrivateHome, PublicPanel, ReminderPanel, hangman_actions
 
 
 class RegistrationTests(unittest.IsolatedAsyncioTestCase):
@@ -82,12 +82,42 @@ class PrivacyTests(unittest.IsolatedAsyncioTestCase):
         self.general.send.assert_not_awaited()
 
     async def test_prefix_does_not_publish_or_send_balance_in_general(self):
-        ctx = Mock(interaction=None, guild=self.guild, author=self.member, channel=self.general)
+        ctx = Mock(interaction=None, prefix="?", guild=self.guild, author=self.member, channel=self.general)
         ctx.send = AsyncMock()
         await self.hub.inicio.callback(self.hub, ctx)
         ctx.send.assert_not_awaited()
         await self.hub.publicarpanel.callback(self.hub, ctx)
         ctx.send.assert_not_awaited()
+
+    async def test_bang_launcher_opens_private_panel_and_deletes_its_button(self):
+        ctx = Mock(interaction=None, prefix="!", guild=self.guild, author=self.member, channel=self.general)
+        ctx.send = AsyncMock()
+        await self.hub.inicio.callback(self.hub, ctx)
+        args = ctx.send.await_args.kwargs
+        launcher = args["view"]
+        self.assertIsInstance(launcher, PrefixLauncher)
+        self.assertEqual(set(args), {"view", "delete_after", "allowed_mentions"})
+        self.assertEqual(args["delete_after"], 60)
+        self.assertEqual(args["allowed_mentions"].to_dict(), {"parse": []})
+
+        outsider = Mock(guild=self.guild, user=Mock(id=7))
+        outsider.response.send_message = AsyncMock()
+        self.assertFalse(await launcher.interaction_check(outsider))
+        self.assertTrue(outsider.response.send_message.await_args.kwargs["ephemeral"])
+        self.assertFalse(launcher.opened)
+
+        i = Mock(guild=self.guild, user=self.member)
+        i.response.is_done.return_value = False
+        i.response.send_message = AsyncMock()
+        i.message.delete = AsyncMock()
+        self.assertTrue(await launcher.interaction_check(i))
+        await launcher.children[0].callback(i)
+        result = i.response.send_message.await_args.kwargs
+        self.assertTrue(result["ephemeral"])
+        self.assertIsInstance(result["view"], PrivateHome)
+        self.assertEqual(result["view"].user, self.member.id)
+        i.message.delete.assert_awaited_once()
+        self.member.send.assert_not_awaited()
 
     async def test_lobby_button_creates_a_private_copy_instead_of_editing_public_message(self):
         view = PublicPanel(self.hub)
