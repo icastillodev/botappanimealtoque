@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS aat_hub_monthly (
 );
 CREATE TABLE IF NOT EXISTS aat_hub_starter (user_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS aat_hub_prefs (
-    guild_id INTEGER NOT NULL, user_id INTEGER NOT NULL, reminder INTEGER NOT NULL DEFAULT 0,
+    guild_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
     cards_paused INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(guild_id, user_id)
 );
 CREATE TABLE IF NOT EXISTS aat_hub_notices (
@@ -174,14 +174,14 @@ class HubStore:
         return bool(paid)
 
     def pref(self, guild, user, key):
-        if key not in ("reminder", "cards_paused"):
+        if key != "cards_paused":
             raise ValueError(key)
         with self.tx(write=False) as conn:
             row = conn.execute(f"SELECT {key} FROM aat_hub_prefs WHERE guild_id=? AND user_id=?", (guild, user)).fetchone()
         return bool(row and row[0])
 
     def toggle(self, guild, user, key):
-        if key not in ("reminder", "cards_paused"):
+        if key != "cards_paused":
             raise ValueError(key)
         with self.tx() as conn:
             conn.execute("INSERT OR IGNORE INTO aat_hub_prefs(guild_id,user_id) VALUES (?,?)", (guild, user))
@@ -190,19 +190,11 @@ class HubStore:
                 f"SELECT {key} FROM aat_hub_prefs WHERE guild_id=? AND user_id=?", (guild, user)
             ).fetchone()[0])
 
-    def reminder_users(self, guild, day, limit=50):
-        with self.tx(write=False) as conn:
-            return [r[0] for r in conn.execute(
-                "SELECT p.user_id FROM aat_hub_prefs p WHERE p.guild_id=? AND p.reminder=1 AND NOT EXISTS("
-                "SELECT 1 FROM aat_hub_notices n WHERE n.guild_id=p.guild_id AND n.user_id=p.user_id AND n.day=?"
-                ") ORDER BY p.user_id LIMIT ?",
-                (guild, day.isoformat(), limit),
-            )]
-
-    def reserve_notice(self, guild, user, day):
+    def reserve_notice(self, guild, day):
+        """Use a fixed public-announcement slot. No personal reminder slots are created."""
         with self.tx() as conn:
             return bool(conn.execute(
-                "INSERT OR IGNORE INTO aat_hub_notices VALUES (?,?,?)", (guild, user, day.isoformat())
+                "INSERT OR IGNORE INTO aat_hub_notices VALUES (?,0,?)", (guild, day.isoformat())
             ).rowcount)
 
     def buy_pack(self, user, cost):

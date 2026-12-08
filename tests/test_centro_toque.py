@@ -113,15 +113,12 @@ class StoreTests(unittest.TestCase):
         self.db.add_card_to_inventory(USER, 7, 1)
         self.assertIn("hace poco", self.store.reserve_card(104, 1, USER, TARGET, 7, clock=1002))
 
-    def test_only_one_notice_per_account_or_public_channel_and_day(self):
-        self.assertTrue(self.store.reserve_notice(1, 0, NOW))
-        self.assertFalse(self.store.reserve_notice(1, 0, NOW))
-        self.assertEqual(self.store.reminder_users(1, NOW), [])
-        self.store.toggle(1, USER, "reminder")
-        self.assertEqual(self.store.reminder_users(1, NOW), [USER])
-        self.assertTrue(self.store.reserve_notice(1, USER, NOW))
-        self.assertEqual(self.store.reminder_users(1, NOW), [])
-        self.assertEqual(self.store.reminder_users(1, NOW + timedelta(days=1)), [USER])
+    def test_only_one_public_notice_per_server_and_day(self):
+        self.assertTrue(self.store.reserve_notice(1, NOW))
+        self.assertFalse(self.store.reserve_notice(1, NOW))
+        self.assertTrue(self.store.reserve_notice(1, NOW + timedelta(days=1)))
+        with self.assertRaises(ValueError):
+            self.store.toggle(1, USER, "reminder")
 
     def test_result_schema_is_strict(self):
         for invalid in (result(user="0"), result(user="001"), result(points=31), result(outcome="lost", points=5),

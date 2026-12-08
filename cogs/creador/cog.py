@@ -68,6 +68,20 @@ class CreadorCog(commands.Cog, name="Rol de Creador"):
             self.log.exception(f"Error al canjear el rol de creador: {e}")
             await interaction.followup.send("Ocurrió un error inesperado.", ephemeral=True)
 
+    async def _reject_post(self, message, notice):
+        try:
+            await message.delete()
+        except discord.HTTPException:
+            self.log.warning("No se pudo aplicar la regla del canal de contenido a un mensaje.")
+            return
+        hub = self.bot.get_cog("CentroToque")
+        if getattr(message.channel, "name", "").casefold() == "general" or (hub and hub.is_general(message.channel)):
+            return
+        try:
+            await message.channel.send(notice, delete_after=8, allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            self.log.info("No se pudo mostrar el aviso temporal de contenido.")
+
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
         if message.author.bot or not message.guild or not self.rol_creador_id or not self.canal_contenido_id:
@@ -85,20 +99,7 @@ class CreadorCog(commands.Cog, name="Rol de Creador"):
             return
             
         if role not in message.author.roles:
-            try:
-                await message.delete()
-                
-                # --- ¡¡¡ARREGLO!!! (Añadido '()' ) ---
-                embed = discord.Embed(title="Publicación Borrada", description=f"Tu mensaje en <#{message.channel.id}> fue borrado.", color=discord.Color.red())
-                embed.add_field(name="Razón", value=f"Solo los usuarios con el rol **{role.name}** pueden publicar en este canal.")
-                embed.add_field(name="¿Cómo consigo el rol?", value=f"Puedes obtenerlo si tienes **{self.costo_rol} puntos** de economía.\n"
-                                                              f"Usa el comando `/solicitar-rol-creador` para verificar tus puntos.", inline=False)
-                await message.author.send(embed=embed)
-                
-            except discord.Forbidden:
-                self.log.warning(f"No pude borrar el mensaje de {message.author.name} ni enviarle DM (ID: {message.id})")
-            except Exception as e:
-                self.log.error(f"Error al manejar mensaje sin rol de creador: {e}")
+            await self._reject_post(message, "Este canal está reservado a miembros con el rol de creador.")
             return
 
         _, semana_key = self.economia_db.get_current_date_keys()
@@ -107,16 +108,7 @@ class CreadorCog(commands.Cog, name="Rol de Creador"):
         post_limit = 2
         
         if len(posts_esta_semana) >= post_limit:
-            try:
-                await message.delete()
-                
-                # --- ¡¡¡ARREGLO!!! (Añadido '()' ) ---
-                embed = discord.Embed(title="Publicación Borrada", description=f"Tu mensaje en <#{message.channel.id}> fue borrado.", color=discord.Color.orange())
-                embed.add_field(name="Razón", value=f"Has alcanzado tu límite de **{post_limit} posts** en el canal de contenido para esta semana.\n"
-                                                  f"Podrás volver a postear la próxima semana.")
-                await message.author.send(embed=embed)
-            except Exception as e:
-                self.log.error(f"Error al borrar mensaje de creador (límite alcanzado): {e}")
+            await self._reject_post(message, f"El límite en este canal es de **{post_limit} publicaciones por persona cada semana**.")
             return
             
         self.economia_db.log_creator_post(message.author.id, message.id, semana_key)

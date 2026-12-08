@@ -316,14 +316,6 @@ class PresentacionesCog(commands.Cog):
                 warn = await message.channel.send(txt)
             except Exception:
                 pass
-            try:
-                dm = await member.create_dm()
-                await dm.send(
-                    "👋 En el canal de presentaciones solo se permite **una** publicación por usuario.\n"
-                    f"Editá tu mensaje previo: {previo.jump_url}"
-                )
-            except Exception:
-                pass
             if warn:
                 try:
                     await asyncio.sleep(6)

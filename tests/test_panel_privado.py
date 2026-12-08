@@ -7,7 +7,7 @@ import discord
 
 from cogs.centro_toque import CentroToque
 from cogs.centro_toque.quick_games import game_room_only
-from cogs.centro_toque.views import PrivateHome, PublicPanel
+from cogs.centro_toque.views import PrivateHome, PublicPanel, ReminderPanel, hangman_actions
 
 
 class PrivacyTests(unittest.IsolatedAsyncioTestCase):
@@ -15,12 +15,12 @@ class PrivacyTests(unittest.IsolatedAsyncioTestCase):
         self.hub = object.__new__(CentroToque)
         self.hub.general_channel = 10
         self.hub.game_channel = 20
-        self.hub.reminder_channel = 10
         self.hub.guild_id = 2
         self.hub.bot = Mock()
         self.hub.store = Mock()
         self.hub.hangman = Mock(configured=True)
         self.hub.state = AsyncMock()
+        self.hub.notice = ReminderPanel(self.hub)
 
         self.guild = Mock(spec=discord.Guild, id=2)
         self.member = Mock(spec=discord.Member, id=3, bot=False)
@@ -78,18 +78,29 @@ class PrivacyTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(i.response.send_message.await_args.kwargs["ephemeral"])
         self.general.send.assert_not_awaited()
 
-    async def test_old_daily_channel_is_not_inherited(self):
-        with patch.dict(os.environ, {"AHORCADO_DAILY_CHANNEL_ID": "10", "AHORCADO_REMINDER_CHANNEL_ID": ""}), \
+    async def test_announcement_uses_general_config_not_legacy_reminder_override(self):
+        with patch.dict(os.environ, {
+            "GENERAL_CHANNEL_ID": "10", "AHORCADO_DAILY_CHANNEL_ID": "44",
+            "AHORCADO_REMINDER_CHANNEL_ID": "55", "AHORCADO_SHARE_CHANNEL_ID": "",
+        }), \
              patch("cogs.centro_toque.HubStore"):
-            self.assertEqual(CentroToque(Mock()).reminder_channel, 0)
+            hub = CentroToque(Mock())
+            self.assertEqual(hub.general_channel, 10)
+            self.assertEqual(hub.share_channel, 0)
 
-    async def test_no_general_reminder_even_if_configured_and_no_dm_after_completion(self):
+    async def test_single_general_announcement_no_pings_and_no_dm(self):
         ref = date(2026, 12, 8)
-        self.hub.store.reminder_users.return_value = [self.member.id]
-        self.guild.get_member.return_value = self.member
-        self.hub.state.return_value = {"day": ref.isoformat(), "round": {"outcome": "won"}}
-        self.hub.store.reserve_notice.return_value = True
-        await self.hub.send_reminders(ref)
-        self.general.send.assert_not_awaited()
+        self.hub.store.reserve_notice.side_effect = [True, False]
+        await self.hub.announce_hangman(ref)
+        await self.hub.announce_hangman(ref)
+        self.general.send.assert_awaited_once()
+        result = self.general.send.await_args.kwargs
+        self.assertEqual(result["allowed_mentions"].to_dict(), {"parse": []})
+        self.assertEqual([item.label for item in result["view"].children], ["Jugar hoy", "¿Ya lo hice?", "Top del mes"])
         self.member.send.assert_not_awaited()
-        self.hub.store.reserve_notice.assert_called_once_with(self.guild.id, self.member.id, ref)
+        self.hub.state.assert_not_awaited()
+
+    async def test_result_panel_has_no_direct_message_setting(self):
+        i = Mock(guild=self.guild, user=self.member)
+        labels = [item.label for item in hangman_actions(self.hub, i).children]
+        self.assertEqual(labels, ["Jugar hoy", "¿Ya lo hice?", "Top del mes", "⌂ Inicio"])

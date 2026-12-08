@@ -69,20 +69,7 @@ async def aplicar_efecto_al_usar(
         await _timeout(target, 5, f"Carta {carta.get('nombre')}", channel)
     elif fx == "MUTE_15_MIN" and target:
         await _timeout(target, 15, f"Carta {carta.get('nombre')}", channel)
-    elif fx == "BROMA_DM" and target:
-        chiste = random.choice(
-            [
-                "Te acaba de lanzar una carta rara que solo dice: *'mirá el sol de acuario'* 🌟",
-                "Un genio en una lámpara pidió 3 deseos… esta carta gastó los 3 en memes.",
-                "Alerta: tu aura acaba de ser auditada y salió **imponible de facturar**.",
-            ]
-        )
-        try:
-            await target.send(f"🃏 **{actor.display_name}** te envió una broma con *{carta.get('nombre')}*:\n{chiste}")
-        except discord.Forbidden:
-            if hasattr(channel, "send"):
-                await channel.send(f"{target.mention} tenés los DM cerrados; acá va la broma: {chiste}", delete_after=45)
-    elif fx == "BROMA_EPHEMERAL" and hasattr(channel, "send"):
+    elif fx in ("BROMA_DM", "BROMA_EPHEMERAL") and isinstance(channel, discord.TextChannel):
         subj = target.mention if target else "el chat entero"
         await channel.send(
             f"{actor.mention} activó *{carta.get('nombre')}* — **{subj}** queda **{random.choice(['bendecido', 'maldito', 'en pausa'])}** 30s.",

@@ -14,7 +14,7 @@ from cogs.impostor import core as impostor_core
 from cogs.impostor.engine import PHASE_END
 from cogs.impostor.zone import is_impostor_lobby_channel
 
-from .hangman import Hangman, HangmanUnavailable, WEB
+from .hangman import Hangman, HangmanUnavailable
 from .store import HubStore, UY, today
 from .views import PrivateHome, PublicPanel, ReminderPanel, home_embed, safe_label
 
@@ -42,9 +42,8 @@ class CentroToque(commands.Cog, name="CentroToque"):
         self.hangman = Hangman()
         self.guild_id = env_id("GUILD_ID")
         self.game_channel = env_id("AAT_CARD_CHANNEL_ID") or env_id("BOT_CHANNEL_ID")
-        self.general_channel = env_id("GENERAL_CHANNEL_ID")
-        self.reminder_channel = env_id("AHORCADO_REMINDER_CHANNEL_ID")
-        self.share_channel = env_id("AHORCADO_SHARE_CHANNEL_ID") or self.reminder_channel
+        self.general_channel = env_id("GENERAL_CHANNEL_ID") or int((self.cfg.get("channels") or {}).get("general") or 0)
+        self.share_channel = env_id("AHORCADO_SHARE_CHANNEL_ID")
         hour = (os.getenv("AHORCADO_REMINDER_HOUR_UY") or "20").strip()
         self.reminder_hour = int(hour) if hour.isascii() and hour.isdecimal() and int(hour) <= 22 else 20
         self.starter_enabled = env_on("AAT_HUB_STARTER_BLISTER", "1")
@@ -80,7 +79,7 @@ class CentroToque(commands.Cog, name="CentroToque"):
     async def cog_load(self):
         self.bot.add_view(self.root)
         self.bot.add_view(self.notice)
-        if self.hangman.configured or self.reminder_channel:
+        if self.hangman.configured or self.general_channel:
             self.tick.start()
 
     async def cog_unload(self):
@@ -150,7 +149,7 @@ class CentroToque(commands.Cog, name="CentroToque"):
                 log.exception("Ahorcado: error reconciliando premios")
         if self.reminder_hour <= clock.hour <= 22:
             try:
-                await self.send_reminders(ref)
+                await self.announce_hangman(ref)
             except Exception:
                 log.exception("Ahorcado: error en el ciclo de avisos")
 
@@ -158,51 +157,26 @@ class CentroToque(commands.Cog, name="CentroToque"):
     async def before_tick(self):
         await self.bot.wait_until_ready()
 
-    async def send_reminders(self, ref):
-        channel = self.bot.get_channel(self.reminder_channel)
-        guild = channel.guild if isinstance(channel, discord.TextChannel) and self.allowed(channel.guild) else None
-        if guild is None and self.guild_id:
-            guild = self.bot.get_guild(self.guild_id)
-        if not guild:
+    async def announce_hangman(self, ref):
+        if not self.general_channel:
             return
-        if isinstance(channel, discord.TextChannel) and channel.guild.id == guild.id and not self.is_general(channel):
-            if self.store.reserve_notice(guild.id, 0, ref):
-                try:
-                    await channel.send(
-                        embed=discord.Embed(
-                            title="🪢 Ahorcado de hoy",
-                            description="Hay un nuevo reto. Jugá con tu cuenta de Discord para sumar en la liga y cobrar la diaria del bot.",
-                            color=discord.Color.gold(),
-                        ),
-                        view=self.notice,
-                        allowed_mentions=NO_PINGS,
-                    )
-                except discord.HTTPException as exc:
-                    log.warning("Ahorcado: Discord no aceptó el aviso público (%s)", exc.status)
-        if not self.hangman.configured:
+        channel = self.bot.get_channel(self.general_channel)
+        if not isinstance(channel, discord.TextChannel) or not self.allowed(channel.guild):
             return
-        for uid in self.store.reminder_users(guild.id, ref, limit=20):
-            member = guild.get_member(uid)
-            if not member or member.bot:
-                # Un miembro fuera del servidor no recibe nuestros avisos.
-                self.store.reserve_notice(guild.id, uid, ref)
-                continue
-            try:
-                verified = await self.state(uid)
-            except HangmanUnavailable:
-                return  # Si no sabemos si jugó, no mandamos el DM.
-            if verified["day"] != ref.isoformat() or not self.store.reserve_notice(guild.id, uid, ref):
-                continue
-            if verified["round"] is not None:
-                continue
-            try:
-                await member.send(
-                    "🪢 Todavía tenés pendiente el reto de hoy. Jugá con Discord conectado para que cuente.\n"
-                    f"{WEB}\nPodés pausar estos avisos desde **/inicio → Ahorcado**.",
-                    allowed_mentions=NO_PINGS,
-                )
-            except discord.HTTPException:
-                pass
+        if not self.store.reserve_notice(channel.guild.id, ref):
+            return
+        try:
+            await channel.send(
+                embed=discord.Embed(
+                    title="🪢 Ahorcado de hoy",
+                    description="¿Te animás a adivinarlo? Jugá con Discord conectado para sumar en el ranking y ganar tu premio diario.",
+                    color=discord.Color.gold(),
+                ),
+                view=self.notice,
+                allowed_mentions=NO_PINGS,
+            )
+        except discord.HTTPException as exc:
+            log.warning("Ahorcado: Discord no aceptó el aviso público (%s)", exc.status)
 
     def deck(self, user):
         result = []

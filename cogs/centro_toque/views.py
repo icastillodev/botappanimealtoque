@@ -284,14 +284,6 @@ def hangman_actions(hub, i, *, also_top=True):
     view.button("¿Ya lo hice?", check)
     if also_top:
         view.button("Top del mes", top)
-    paused = not hub.store.pref(i.guild.id, i.user.id, "reminder")
-
-    async def notify(interaction):
-        enabled = hub.store.toggle(interaction.guild.id, interaction.user.id, "reminder")
-        note = "🔔 Aviso personal activado para los días en que todavía no jugaste." if enabled else "🔕 Aviso personal pausado."
-        await show_hangman(hub, interaction, replace=True, note=note)
-
-    view.button("Activar aviso por DM" if paused else "Pausar aviso", notify, row=1)
     view.back()
     return view
 
@@ -301,7 +293,7 @@ async def show_hangman(hub, i, *, replace, note=None):
         title="🪢 Ahorcado · Liga de Anime al Toque",
         description="Jugá el reto de hoy con Discord conectado. Al terminar, el bot acredita tu diaria. "
                     "Los puntos del ranking web son distintos de los Toque points.\n\n"
-                    "El aviso privado es opcional. Si ya jugaste, no te lo mandamos.",
+                    "Cada día hay un anuncio en #general. Tu resultado y tu premio solo los ves vos.",
         color=GOLD,
     )
     await render(i, embed, hangman_actions(hub, i), replace=replace, note=note)

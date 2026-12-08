@@ -188,22 +188,10 @@ class ComandosPrefijoCog(commands.Cog, name="Comandos Prefijo"):
             await _reply_paginated_embeds(ctx, chunks, label="📚 **Guía del bot**")
         except discord.HTTPException as e:
             log.warning("Envío guía embeds en canal falló: %s", e)
-            try:
-                for i, part in enumerate(chunks):
-                    head = f"📚 **Guía ({i + 1}/{len(chunks)})**" if len(chunks) > 1 else None
-                    await ctx.author.send(content=head, embeds=part)
-                await ctx.send(
-                    f"{ctx.author.mention} Te mandé la guía por **mensaje privado** (este canal no aceptó los embeds: "
-                    "permisos o límites de Discord).",
-                    mention_author=False,
-                )
-            except Exception:
-                await ctx.send(
-                    "Discord rechazó el envío. Si el bot ya tiene **Incrustar enlaces** acá, actualizá el bot a la última "
-                    "versión (había un límite de 1024 caracteres por bloque de texto en la guía). "
-                    "Probá `/aat-guia` o en otro canal.",
-                    mention_author=False,
-                )
+            await ctx.send(
+                "No pude mostrar la guía en este canal. Probá **/inicio** para abrir tu panel privado.",
+                mention_author=False,
+            )
 
     @commands.command(name="ayuda")
     async def ayuda(self, ctx: commands.Context):
