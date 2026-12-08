@@ -4,10 +4,46 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 import discord
+from discord.ext import commands
 
-from cogs.centro_toque import CentroToque
+from cogs.centro_toque import CentroToque, setup
 from cogs.centro_toque.quick_games import game_room_only
 from cogs.centro_toque.views import PrivateHome, PublicPanel, ReminderPanel, hangman_actions
+
+
+class RegistrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ini_keeps_all_global_and_existing_guild_commands(self):
+        async def other(interaction: discord.Interaction):
+            pass
+
+        guild = discord.Object(id=23)
+        async with commands.Bot(command_prefix="?", intents=discord.Intents.none()) as bot:
+            bot.economia_db = Mock()
+            bot.card_db = Mock()
+            bot.task_config = {}
+            bot.shop_config = {}
+            bot._connection.application_id = 42
+            for idx in range(100):
+                bot.tree.add_command(discord.app_commands.Command(
+                    name=f"old-{idx}", description="Comando existente", callback=other,
+                ))
+            other_guild = discord.app_commands.Command(
+                name="viejo-local", description="Comando del servidor", callback=other,
+            )
+            bot.tree.add_command(other_guild, guild=guild)
+            with patch.dict(os.environ, {"GUILD_ID": "23"}), \
+                 patch("cogs.centro_toque.HubStore"), \
+                 patch.object(bot.http, "upsert_guild_command", new_callable=AsyncMock) as upsert:
+                await setup(bot)
+                app_id, guild_id, payload = upsert.await_args.args
+                self.assertEqual((app_id, guild_id, payload["name"]), (42, 23, "inicio"))
+                upsert.assert_awaited_once()
+
+            self.assertEqual(len(bot.tree.get_commands()), 100)
+            self.assertIsNone(bot.tree.get_command("inicio"))
+            self.assertIsNotNone(bot.tree.get_command("inicio", guild=guild))
+            self.assertIs(bot.tree.get_command("viejo-local", guild=guild), other_guild)
+            self.assertIsNotNone(bot.get_command("inicio"))
 
 
 class PrivacyTests(unittest.IsolatedAsyncioTestCase):

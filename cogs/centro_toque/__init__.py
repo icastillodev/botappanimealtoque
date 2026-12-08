@@ -279,4 +279,25 @@ class CentroToque(commands.Cog, name="CentroToque"):
 
 
 async def setup(bot):
-    await bot.add_cog(CentroToque(bot))
+    cog = CentroToque(bot)
+    if not cog.guild_id:
+        await bot.add_cog(cog)
+        return
+
+    guild = discord.Object(id=cog.guild_id)
+    # Este panel es del servidor de Anime al Toque. No ocupa un cupo global.
+    discord.app_commands.guilds(guild)(cog.inicio.app_command)
+    await bot.add_cog(cog)
+    if bot.application_id is None:
+        return
+
+    slash = bot.tree.get_command("inicio", guild=guild)
+    if slash is None:
+        raise RuntimeError("El panel no quedó registrado en el servidor configurado")
+    try:
+        # Registrar solo /inicio conserva los demás comandos locales de Discord.
+        await bot.http.upsert_guild_command(bot.application_id, guild.id, slash.to_dict(bot.tree))
+    except discord.HTTPException as error:
+        log.error("No se pudo publicar /inicio en su servidor (HTTP %s)", error.status)
+    else:
+        log.info("/inicio registrado en el servidor de Anime al Toque")
