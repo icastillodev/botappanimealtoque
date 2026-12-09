@@ -8,33 +8,36 @@ from cogs.centro_toque.public_rankings import (
 
 
 class ElectionTests(unittest.TestCase):
-    def test_shared_lead_is_explicit(self):
+    def test_lead_count_is_public_without_identifying_any_anime(self):
         payload = {"status": "ok", "data": {
-            "titles": ["Anime A", "Anime B", "Anime C"], "leaders": ["Anime A", "Anime C"],
+            "titles": ["Anime C", "Anime B", "Anime A"], "leaders": ["Anime A", "Anime C"],
             "total": 15, "leaderVotes": 6,
         }}
         report = votes_embed(parse_election(payload))
-        self.assertIn("Empate en el primer lugar", report.description)
-        self.assertIn("**6 votos** cada uno", report.description)
-        self.assertIn("• Anime B", report.description)
-        self.assertNotIn("3 votos", report.description)
+        top, titles = report.description.split("\n\n")
+        self.assertEqual(top, "**Votos del primer lugar** · **6 votos**")
+        self.assertTrue(titles.endswith("• Anime A\n• Anime B\n• Anime C"))
+        payload["data"]["leaders"] = ["Anime B"]
+        self.assertEqual(votes_embed(parse_election(payload)).description, report.description)
+        del payload["data"]["leaders"]
+        self.assertEqual(votes_embed(parse_election(payload)).description, report.description)
 
     def test_pages_contain_every_title_and_do_not_ping_or_exceed_discord_limit(self):
         titles = tuple("Serie " + str(i) for i in range(19))
-        results = ElectionResults(titles, (titles[0],), 1, 19)
+        results = ElectionResults(titles, 1, 19)
         self.assertNotIn("• Serie 18", votes_embed(results).description)
         self.assertIn("• Serie 18", votes_embed(results, 1).description)
         self.assertIn("1 voto", votes_embed(results).description)
         special = tuple(("*" * 100) + str(i) for i in range(15))
-        longest = votes_embed(ElectionResults(special, special, 2, 30))
+        longest = votes_embed(ElectionResults(special, 2, 30))
         self.assertLessEqual(len(longest.description), 4096)
-        mention = ElectionResults(("@everyone",), ("@everyone",), 2, 2)
+        mention = ElectionResults(("@everyone",), 2, 2)
         self.assertNotIn("@everyone", votes_embed(mention).description)
 
     def test_empty_and_invalid_election(self):
-        empty = {"status": "ok", "data": {"titles": [], "leaders": [], "leaderVotes": 0, "total": 0}}
+        empty = {"status": "ok", "data": {"titles": [], "leaderVotes": 0, "total": 0}}
         self.assertIn("Todavía no hay", votes_embed(parse_election(empty)).description)
-        empty["data"]["leaders"] = ["No existe"]
+        empty["data"]["titles"] = ["No existe"]
         with self.assertRaises(ElectionUnavailable):
             parse_election(empty)
 

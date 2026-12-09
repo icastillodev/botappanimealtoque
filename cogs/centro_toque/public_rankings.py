@@ -24,7 +24,6 @@ class ElectionUnavailable(Exception):
 @dataclass(frozen=True)
 class ElectionResults:
     titles: tuple[str, ...]
-    leaders: tuple[str, ...]
     leader_votes: int
     total: int
 
@@ -35,20 +34,19 @@ def parse_election(payload):
     data = payload.get("data")
     if not isinstance(data, dict):
         raise ElectionUnavailable
-    titles, leaders = data.get("titles"), data.get("leaders")
+    titles = data.get("titles")
     high, total = data.get("leaderVotes"), data.get("total")
     if (
-        not isinstance(titles, list) or not isinstance(leaders, list)
+        not isinstance(titles, list)
         or type(high) is not int or type(total) is not int or not 0 <= high <= total
-        or any(not isinstance(s, str) or not s.strip() or len(s) > 120 for s in (*titles, *leaders))
-        or bool(titles) != bool(leaders) or bool(leaders) != bool(high)
+        or any(not isinstance(s, str) or not s.strip() or len(s) > 120 for s in titles)
+        or bool(titles) != bool(high)
         or bool(titles) != bool(total)
     ):
         raise ElectionUnavailable
-    title_set = set(titles)
-    if len(title_set) != len(titles) or len(set(leaders)) != len(leaders) or not set(leaders).issubset(title_set):
+    if len(set(titles)) != len(titles):
         raise ElectionUnavailable
-    return ElectionResults(tuple(titles), tuple(leaders), high, total)
+    return ElectionResults(tuple(sorted(titles, key=str.casefold)), high, total)
 
 
 async def fetch_election():
@@ -84,15 +82,10 @@ def votes_embed(results, page=0):
         embed.description = "Todavía no hay animes con votos. El primero que reciba un voto va a aparecer acá."
         return embed
     vote_text = f"**{results.leader_votes} {'voto' if results.leader_votes == 1 else 'votos'}**"
-    leader_names = ", ".join(label(title, 55) for title in results.leaders[:4])
-    extra_leaders = len(results.leaders) - 4
-    if extra_leaders > 0:
-        leader_names += f" y {extra_leaders} más"
-    top = (f"🏆 **Va primero** · {leader_names} · {vote_text}" if len(results.leaders) == 1
-           else f"🏆 **Empate en el primer lugar** · {vote_text} cada uno\n{leader_names}")
+    top = f"**Votos del primer lugar** · {vote_text}"
     offset = page * VOTES_PER_PAGE
     rows = "\n".join("• " + label(title) for title in results.titles[offset:offset + VOTES_PER_PAGE])
-    embed.description = top + "\n\n**Animes votados**\n" + rows
+    embed.description = top + "\n\n**Animes votados en orden alfabético**\n" + rows
     pages = max(1, math.ceil(len(results.titles) / VOTES_PER_PAGE))
     embed.set_footer(text=f"{len(results.titles)} {'anime' if len(results.titles) == 1 else 'animes'} · Página {page + 1}/{pages}")
     return embed

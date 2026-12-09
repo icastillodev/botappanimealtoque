@@ -4,7 +4,7 @@ Los miembros abren /inicio desde cualquier canal del servidor. Todas las pestañ
 
 ## Configuración del bot
 
-- !votos2026 consulta los animes que ya recibieron votos. La lista se pagina si es larga y muestra los líderes empatados con su cantidad de votos. No publica las cifras individuales del resto ni las cuentas que votaron.
+- !votos2026 consulta los animes que ya recibieron votos y los lista en orden alfabético. Muestra cuántos votos tiene el primer lugar sin identificar a quienes lo ocupan. Los recuentos individuales y las cuentas que votaron no son públicos.
 - !rankingahorcado consulta la clasificación oficial de la web y muestra el mes por defecto. La misma consulta permite cambiar a la semana o al histórico. Las dos consultas responden en el servidor, sin menciones ni DM.
 
 - GUILD_ID identifica el Discord de Anime al Toque.
