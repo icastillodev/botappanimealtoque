@@ -15,6 +15,7 @@ from cogs.impostor.engine import PHASE_END
 from cogs.impostor.zone import is_impostor_lobby_channel
 
 from .hangman import Hangman, HangmanUnavailable
+from .public_rankings import ElectionUnavailable, HangmanReport, VoteReport, fetch_election, votes_embed
 from .store import HubStore, UY, today
 from .views import PrefixLauncher, PrivateHome, PublicPanel, ReminderPanel, home_embed, safe_label
 
@@ -105,6 +106,28 @@ class CentroToque(commands.Cog, name="CentroToque"):
         # El atajo histórico ?inicio mantiene su alcance en el canal de juegos.
         if self.allows_public_game(ctx.channel):
             await ctx.send(embed=self.launcher_embed(), view=PublicPanel(self), delete_after=60, allowed_mentions=NO_PINGS)
+
+    @commands.command(name="votos2026")
+    @commands.guild_only()
+    @commands.cooldown(1, 12, commands.BucketType.user)
+    async def votos2026(self, ctx):
+        if not self.allowed(ctx.guild):
+            return
+        try:
+            results = await fetch_election()
+        except ElectionUnavailable:
+            results = None
+        view = VoteReport(ctx.author.id, results)
+        view.message = await ctx.send(embed=votes_embed(results), view=view, allowed_mentions=NO_PINGS)
+
+    @commands.command(name="rankingahorcado")
+    @commands.guild_only()
+    @commands.cooldown(1, 12, commands.BucketType.user)
+    async def ranking_ahorcado(self, ctx):
+        if not self.allowed(ctx.guild):
+            return
+        view = HangmanReport(ctx.author.id, self.hangman)
+        view.message = await ctx.send(embed=await view.embed("mes"), view=view, allowed_mentions=NO_PINGS)
 
     @commands.command(name="publicarpanel")
     @commands.guild_only()

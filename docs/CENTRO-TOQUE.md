@@ -4,6 +4,9 @@ Los miembros abren /inicio desde cualquier canal del servidor. Todas las pestañ
 
 ## Configuración del bot
 
+- !votos2026 consulta los animes que ya recibieron votos. La lista se pagina si es larga y muestra los líderes empatados con su cantidad de votos. No publica las cifras individuales del resto ni las cuentas que votaron.
+- !rankingahorcado consulta la clasificación oficial de la web y muestra el mes por defecto. La misma consulta permite cambiar a la semana o al histórico. Las dos consultas responden en el servidor, sin menciones ni DM.
+
 - GUILD_ID identifica el Discord de Anime al Toque.
 - BOT_CHANNEL_ID es el canal del bot. AAT_CARD_CHANNEL_ID lo reemplaza como destino para cartas y retos públicos entre miembros. Ni el canal general ni los hilos de general pueden recibirlos desde el panel. El bot necesita ver y escribir en el canal de juegos.
 - AAT_HANGMAN_HUB_KEY compartida con PHP. Cargarla fuera del repositorio. Por compatibilidad el bot puede reutilizar AHORCADO_WEBHOOK_SECRET si el servidor web usa el mismo valor. La ruta por defecto es https://animealtoque.com/ahorcado/api/discord-hub.php. AAT_HANGMAN_HUB_URL permite cambiarla.
