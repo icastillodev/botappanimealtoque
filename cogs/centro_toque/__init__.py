@@ -15,7 +15,10 @@ from cogs.impostor.engine import PHASE_END
 from cogs.impostor.zone import is_impostor_lobby_channel
 
 from .hangman import Hangman, HangmanUnavailable
-from .public_rankings import ElectionUnavailable, HangmanReport, VoteReport, fetch_election, votes_embed
+from .public_rankings import (
+    ElectionUnavailable, HangmanReport, OwnedReport, VOTE_2025_WEB, VoteReport,
+    fetch_election, votes2025_embed, votes_embed,
+)
 from .store import HubStore, UY, today
 from .views import PrefixLauncher, PrivateHome, PublicPanel, ReminderPanel, home_embed, safe_label
 
@@ -106,6 +109,15 @@ class CentroToque(commands.Cog, name="CentroToque"):
         # El atajo histórico ?inicio mantiene su alcance en el canal de juegos.
         if self.allows_public_game(ctx.channel):
             await ctx.send(embed=self.launcher_embed(), view=PublicPanel(self), delete_after=60, allowed_mentions=NO_PINGS)
+
+    @commands.command(name="votos2025")
+    @commands.guild_only()
+    @commands.cooldown(1, 12, commands.BucketType.user)
+    async def votos2025(self, ctx):
+        if not self.allowed(ctx.guild):
+            return
+        view = OwnedReport(ctx.author.id, url=VOTE_2025_WEB, link="Ver resultados de 2025")
+        await ctx.send(embed=votes2025_embed(), view=view, allowed_mentions=NO_PINGS)
 
     @commands.command(name="votos2026")
     @commands.guild_only()

@@ -1,4 +1,4 @@
-BANG_QUERIES = {"!inicio", "!votos2026", "!rankingahorcado"}
+BANG_QUERIES = {"!inicio", "!votos2025", "!votos2026", "!rankingahorcado"}
 
 
 def text_prefix(bot, message):

@@ -10,6 +10,20 @@ import discord
 from .hangman import HangmanUnavailable, WEB as HANGMAN_WEB
 
 VOTE_WEB = "https://animealtoque.com/votacion/2026/"
+VOTE_2025_WEB = VOTE_WEB + "#votacion-anterior"
+# Published top ten in the archived 2025 election, in its original order.
+WINNERS_2025 = (
+    ("Akame ga Kill!", 5),
+    ("Boku no Pico", 5),
+    ("100 novias", 4),
+    ("Bleach", 4),
+    ("Bunny Girl Senpai", 4),
+    ("Hajime no Ippo", 4),
+    ("JoJos", 4),
+    ("Owari no Seraph", 4),
+    ("Steins Gate", 4),
+    ("Vinland Saga", 4),
+)
 RANK_PERIODS = {"mes": "Mes", "semana": "Semana", "global": "Global"}
 RANK_TITLES = {"mes": "del mes", "semana": "de la semana", "global": "histórico"}
 NO_PINGS = discord.AllowedMentions.none()
@@ -26,6 +40,8 @@ class ElectionResults:
     titles: tuple[str, ...]
     leader_votes: int
     total: int
+    finished: bool = False
+    winners: tuple[str, ...] = ()
 
 
 def parse_election(payload):
@@ -36,6 +52,7 @@ def parse_election(payload):
         raise ElectionUnavailable
     titles = data.get("titles")
     high, total = data.get("leaderVotes"), data.get("total")
+    finished = data.get("finished") is True
     if (
         not isinstance(titles, list)
         or type(high) is not int or type(total) is not int or not 0 <= high <= total
@@ -44,9 +61,22 @@ def parse_election(payload):
         or bool(titles) != bool(total)
     ):
         raise ElectionUnavailable
-    if len(set(titles)) != len(titles):
+    title_set = set(titles)
+    if len(title_set) != len(titles):
         raise ElectionUnavailable
-    return ElectionResults(tuple(sorted(titles, key=str.casefold)), high, total)
+    winners = data.get("winners") if finished else []
+    if (
+        not isinstance(winners, list)
+        or any(not isinstance(s, str) or s not in title_set for s in winners)
+        or len(set(winners)) != len(winners)
+        or (finished and bool(winners) != bool(titles))
+        or len(winners) * high > total
+    ):
+        raise ElectionUnavailable
+    return ElectionResults(
+        tuple(sorted(titles, key=str.casefold)), high, total,
+        finished, tuple(sorted(winners, key=str.casefold)),
+    )
 
 
 async def fetch_election():
@@ -79,16 +109,39 @@ def votes_embed(results, page=0):
         embed.description = "No pude consultar el recuento oficial. Podés abrir la votación en la web."
         return embed
     if not results.titles:
-        embed.description = "Todavía no hay animes con votos. El primero que reciba un voto va a aparecer acá."
+        embed.description = ("La edición cerró sin votos." if results.finished else
+                             "Todavía no hay animes con votos. El primero que reciba un voto va a aparecer acá.")
         return embed
     vote_text = f"**{results.leader_votes} {'voto' if results.leader_votes == 1 else 'votos'}**"
     top = f"**Votos del primer lugar** · {vote_text}"
+    winners = set(results.winners) if results.finished else set()
+    if winners:
+        embed.title = "🏆 Votación 2026 · Resultados finales"
+        if len(winners) == 1:
+            top = f"**Ganador** · {label(results.winners[0], 80)} · {vote_text}"
+        else:
+            names = ", ".join(label(title, 50) for title in results.winners[:4])
+            remaining = len(winners) - 4
+            if remaining > 0:
+                names += f" y {remaining} más (marcados con 🏆 en la lista)"
+            top = f"**Empate en el primer lugar** · {vote_text} cada uno\n{names}"
     offset = page * VOTES_PER_PAGE
-    rows = "\n".join("• " + label(title) for title in results.titles[offset:offset + VOTES_PER_PAGE])
+    rows = "\n".join(("🏆 " if title in winners else "• ") + label(title)
+                     for title in results.titles[offset:offset + VOTES_PER_PAGE])
     embed.description = top + "\n\n**Animes votados en orden alfabético**\n" + rows
     pages = max(1, math.ceil(len(results.titles) / VOTES_PER_PAGE))
     embed.set_footer(text=f"{len(results.titles)} {'anime' if len(results.titles) == 1 else 'animes'} · Página {page + 1}/{pages}")
     return embed
+
+
+def votes2025_embed():
+    rows = "\n".join(f"**{i}.** {label(title)} · **{count} votos**"
+                     for i, (title, count) in enumerate(WINNERS_2025, 1))
+    return discord.Embed(
+        title="🏆 Votación 2025 · Ganadores",
+        description="Edición finalizada. Ganaron los 10 animes más votados.\n\n" + rows,
+        color=discord.Color.gold(),
+    )
 
 
 def hangman_embed(data, period):

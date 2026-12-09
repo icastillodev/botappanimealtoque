@@ -17,7 +17,7 @@ class PrefixTests(TestCase):
         return SimpleNamespace(content=content, channel=self.game_channel, guild=self.guild)
 
     def test_bang_alias_in_any_server_channel(self):
-        for content in ("!inicio", "!INICIO", "!inicio ", "!votos2026", "!RANKINGAHORCADO"):
+        for content in ("!inicio", "!INICIO", "!inicio ", "!votos2025", "!votos2026", "!RANKINGAHORCADO"):
             message = self.message(content)
             self.assertEqual(text_prefix(self.bot, message), "!")
             message.channel = object()
@@ -28,7 +28,7 @@ class PrefixTests(TestCase):
             self.assertEqual(text_prefix(self.bot, self.message(content)), "?")
 
     def test_dm_and_other_servers_stay_quiet(self):
-        for command in ("!inicio", "!votos2026", "!rankingahorcado"):
+        for command in ("!inicio", "!votos2025", "!votos2026", "!rankingahorcado"):
             for value in (None, object()):
                 message = self.message(command)
                 message.guild = value
